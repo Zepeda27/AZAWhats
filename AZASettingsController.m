@@ -52,9 +52,6 @@ static AZARow *T(NSString *title, NSString *sub, NSString *key, BOOL gold) {
 static AZARow *B(NSString *title, NSString *selectorName) {
     AZARow *r = [AZARow new]; r.type = AZARowButton; r.title = title; r.key = selectorName; return r;
 }
-static AZARow *Info(NSString *title, NSString *value) {
-    AZARow *r = [AZARow new]; r.type = AZARowInfo; r.title = title; r.value = value; return r;
-}
 static AZASection *S(NSString *header, NSArray *rows) {
     AZASection *s = [AZASection new]; s.header = header; s.rows = rows; return s;
 }
