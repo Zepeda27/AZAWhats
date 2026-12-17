@@ -18,7 +18,13 @@ jobs:
       - name: Instalar dependencias
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential fakeroot rsync perl git curl zip ldid
+          sudo apt-get install -y build-essential fakeroot rsync perl git curl zip
+
+      - name: Instalar ldid
+        run: |
+          sudo curl -L https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64 -o /usr/local/bin/ldid
+          sudo chmod +x /usr/local/bin/ldid
+          ldid -v || true
 
       - name: Instalar Theos
         run: |
