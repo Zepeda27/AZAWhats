@@ -51,6 +51,40 @@ static UITableView *AZAFindTableView(UIView *v) {
     return nil;
 }
 
+// --- Acceso garantizado: botón AW (por si la entrada en Ajustes no engancha) ---
+@interface UIWindow (AZA)
+- (void)azaAddButton;
+- (void)azaTap;
+@end
+
+%hook UIWindow
+- (void)makeKeyAndVisible {
+    %orig;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ [self azaAddButton]; });
+    });
+}
+%new
+- (void)azaAddButton {
+    if ([self viewWithTag:(kAZATag + 1)]) return;
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+    b.tag = kAZATag + 1;
+    b.frame = CGRectMake(self.bounds.size.width - 58, 120, 44, 44);
+    b.layer.cornerRadius = 22;
+    b.backgroundColor = [UIColor colorWithWhite:0.17 alpha:0.9];
+    [b setTitle:@"AW" forState:UIControlStateNormal];
+    [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
+    [b addTarget:self action:@selector(azaTap) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:b];
+}
+%new
+- (void)azaTap { AZAOpenSettings(); }
+%end
+
+
 @interface UIViewController (AZA)
 - (void)azaOpenFromBanner;
 @end
@@ -60,12 +94,23 @@ static UITableView *AZAFindTableView(UIView *v) {
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     @try {
-        NSString *cls = [NSStringFromClass([self class]) lowercaseString];
-        if (![cls containsString:@"settings"]) return;   // solo pantallas de ajustes
-
         UITableView *tv = AZAFindTableView(self.view);
         if (!tv) return;
-        if (tv.tableHeaderView) return;  // no pisar un header que ya exista / ya puesto
+
+        // ¿Es la pantalla principal de Ajustes? La reconocemos por sus filas,
+        // no por el nombre interno (así funciona en cualquier versión).
+        BOOL isSettings = NO;
+        for (UITableViewCell *c in tv.visibleCells) {
+            NSString *t = c.textLabel.text ?: @"";
+            if ([t isEqualToString:@"Destacados"] || [t isEqualToString:@"Starred"] ||
+                [t isEqualToString:@"Historial de chat"] || [t isEqualToString:@"Chat history"] ||
+                [t isEqualToString:@"Listas"] || [t isEqualToString:@"Lists"] ||
+                [t isEqualToString:@"Cuenta"] || [t isEqualToString:@"Account"]) {
+                isSettings = YES; break;
+            }
+        }
+        if (!isSettings) return;
+        if (tv.tableHeaderView) return;  // ya puesto o header propio de WhatsApp
 
         CGFloat w = tv.bounds.size.width > 0 ? tv.bounds.size.width : self.view.bounds.size.width;
         UIView *banner = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 60)];
