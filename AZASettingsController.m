@@ -56,6 +56,33 @@ static AZASection *S(NSString *header, NSArray *rows) {
     AZASection *s = [AZASection new]; s.header = header; s.rows = rows; return s;
 }
 
+// Icono (SF Symbol) por fila, estilo nativo de WhatsApp
+static NSString *AZAIconFor(NSString *key) {
+    static NSDictionary *m; static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        m = @{
+            @"hide_typing": @"ellipsis.bubble",
+            @"hide_bluetick": @"checkmark.circle",
+            @"hide_online": @"circle.dotted",
+            @"ghost_mode": @"theatermasks",
+            @"status_stealth": @"eye.slash",
+            @"status_download": @"arrow.down.circle",
+            @"status_keep": @"clock.arrow.circlepath",
+            @"anti_revoke": @"trash.slash",
+            @"view_once": @"1.circle",
+            @"translator": @"globe",
+            @"faceid": @"faceid",
+            @"panic": @"exclamationmark.shield",
+            @"antidetect": @"shield.lefthalf.filled",
+            @"block_ads": @"nosign",
+            @"toggleLanguage": @"character.bubble",
+            @"clearCacheTapped": @"trash",
+            @"autoclean": @"sparkles",
+        };
+    });
+    return m[key];
+}
+
 - (void)buildModel {
     #define L(a,b) [AZATheme t:a en:b]
 
@@ -143,6 +170,12 @@ static AZASection *S(NSString *header, NSArray *rows) {
     cell.detailTextLabel.text = row.subtitle;
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
+
+    NSString *sym = AZAIconFor(row.key);
+    if (sym) {
+        cell.imageView.image = [UIImage systemImageNamed:sym];
+        cell.imageView.tintColor = [UIColor labelColor];
+    }
 
     if (locked) {
         cell.textLabel.textColor = [UIColor tertiaryLabelColor];

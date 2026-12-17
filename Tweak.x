@@ -4,8 +4,9 @@
 
 // =====================================================================
 // AZAWhats — entrada dentro de los Ajustes de WhatsApp.
-// Detecta la pantalla de Ajustes (su clase contiene "settings") y mete
-// una entrada "AZAWhats" arriba de la lista. Ya NO hay botón flotante.
+// Reconoce la pantalla de Ajustes por sus opciones (Listas, Cuenta...)
+// y funciona tanto con listas viejas como con el diseño nuevo (Liquid
+// Glass). Además deja un botón "AW" como acceso garantizado.
 // =====================================================================
 
 static const NSInteger kAZATag = 990027;
@@ -41,17 +42,34 @@ static void AZAOpenSettings(void) {
 - (void)dismissAZA { [self dismissViewControllerAnimated:YES completion:nil]; }
 @end
 
-// Busca la primera UITableView dentro de una vista
-static UITableView *AZAFindTableView(UIView *v) {
-    if ([v isKindOfClass:UITableView.class]) return (UITableView *)v;
+// Primer scroll (lista vieja UITableView o nueva UICollectionView)
+static UIScrollView *AZAFindScroll(UIView *v) {
+    if ([v isKindOfClass:UITableView.class] || [v isKindOfClass:UICollectionView.class])
+        return (UIScrollView *)v;
     for (UIView *s in v.subviews) {
-        UITableView *t = AZAFindTableView(s);
-        if (t) return t;
+        UIScrollView *r = AZAFindScroll(s);
+        if (r) return r;
     }
     return nil;
 }
 
-// --- Acceso garantizado: botón AW (por si la entrada en Ajustes no engancha) ---
+// ¿La vista contiene las opciones típicas de los Ajustes?
+static BOOL AZAHasSettingsLabel(UIView *v) {
+    if ([v isKindOfClass:UILabel.class]) {
+        NSString *t = ((UILabel *)v).text ?: @"";
+        if ([t isEqualToString:@"Listas"] || [t isEqualToString:@"Lists"] ||
+            [t isEqualToString:@"Destacados"] || [t isEqualToString:@"Starred"] ||
+            [t isEqualToString:@"Cuenta"] || [t isEqualToString:@"Account"] ||
+            [t isEqualToString:@"Historial de chat"] || [t isEqualToString:@"Chat history"])
+            return YES;
+    }
+    for (UIView *s in v.subviews) if (AZAHasSettingsLabel(s)) return YES;
+    return NO;
+}
+
+// ---------------------------------------------------------------------
+// Acceso garantizado: botón "AW"
+// ---------------------------------------------------------------------
 @interface UIWindow (AZA)
 - (void)azaAddButton;
 - (void)azaTap;
@@ -84,7 +102,9 @@ static UITableView *AZAFindTableView(UIView *v) {
 - (void)azaTap { AZAOpenSettings(); }
 %end
 
-
+// ---------------------------------------------------------------------
+// Entrada "AZAWhats" dentro de la pantalla de Ajustes
+// ---------------------------------------------------------------------
 @interface UIViewController (AZA)
 - (void)azaOpenFromBanner;
 @end
@@ -94,30 +114,16 @@ static UITableView *AZAFindTableView(UIView *v) {
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     @try {
-        UITableView *tv = AZAFindTableView(self.view);
-        if (!tv) return;
+        if (!AZAHasSettingsLabel(self.view)) return;      // solo la pantalla de Ajustes
+        UIScrollView *sv = AZAFindScroll(self.view);
+        if (!sv) return;
+        if ([sv viewWithTag:kAZATag]) return;             // ya puesto
 
-        // ¿Es la pantalla principal de Ajustes? La reconocemos por sus filas,
-        // no por el nombre interno (así funciona en cualquier versión).
-        BOOL isSettings = NO;
-        for (UITableViewCell *c in tv.visibleCells) {
-            NSString *t = c.textLabel.text ?: @"";
-            if ([t isEqualToString:@"Destacados"] || [t isEqualToString:@"Starred"] ||
-                [t isEqualToString:@"Historial de chat"] || [t isEqualToString:@"Chat history"] ||
-                [t isEqualToString:@"Listas"] || [t isEqualToString:@"Lists"] ||
-                [t isEqualToString:@"Cuenta"] || [t isEqualToString:@"Account"]) {
-                isSettings = YES; break;
-            }
-        }
-        if (!isSettings) return;
-        if (tv.tableHeaderView) return;  // ya puesto o header propio de WhatsApp
+        CGFloat w = sv.bounds.size.width > 0 ? sv.bounds.size.width : self.view.bounds.size.width;
 
-        CGFloat w = tv.bounds.size.width > 0 ? tv.bounds.size.width : self.view.bounds.size.width;
-        UIView *banner = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 60)];
-        banner.tag = kAZATag;
-
-        // Tarjeta estilo WhatsApp (inset) con efecto Liquid Glass (translúcido)
-        UIView *card = [[UIView alloc] initWithFrame:CGRectMake(16, 6, w - 32, 48)];
+        // Tarjeta arriba del contenido, estilo WhatsApp con Liquid Glass
+        UIView *card = [[UIView alloc] initWithFrame:CGRectMake(16, -54, w - 32, 48)];
+        card.tag = kAZATag;
         card.autoresizingMask = UIViewAutoresizingFlexibleWidth;
         card.layer.cornerRadius = 12;
         card.clipsToBounds = YES;
@@ -129,10 +135,16 @@ static UITableView *AZAFindTableView(UIView *v) {
         blur.userInteractionEnabled = NO;
         [card addSubview:blur];
 
-        UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(16, 0, w - 32 - 44, 48)];
+        UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"slider.horizontal.3"]];
+        icon.tintColor = [UIColor labelColor];
+        icon.contentMode = UIViewContentModeScaleAspectFit;
+        icon.frame = CGRectMake(16, 14, 20, 20);
+        [card addSubview:icon];
+
+        UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(48, 0, w - 48 - 40, 48)];
         label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
         label.text = @"AZAWhats";
-        label.textColor = [UIColor labelColor];     // color nativo, no dorado
+        label.textColor = [UIColor labelColor];
         label.font = [UIFont systemFontOfSize:17];
         [card addSubview:label];
 
@@ -149,8 +161,9 @@ static UITableView *AZAFindTableView(UIView *v) {
         [btn addTarget:self action:@selector(azaOpenFromBanner) forControlEvents:UIControlEventTouchUpInside];
         [card addSubview:btn];
 
-        [banner addSubview:card];
-        tv.tableHeaderView = banner;
+        [sv addSubview:card];
+        // Hacemos espacio arriba para que la tarjeta se vea
+        UIEdgeInsets ins = sv.contentInset; ins.top += 60; sv.contentInset = ins;
     } @catch (__unused NSException *e) {}
 }
 
