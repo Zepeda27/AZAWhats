@@ -1,0 +1,62 @@
+name: Build AZAWhats
+
+on:
+  push:
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clonar repo
+        uses: actions/checkout@v4
+
+      - name: Instalar dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential fakeroot rsync perl git curl zip ldid
+
+      - name: Instalar Theos
+        run: |
+          export THEOS=$HOME/theos
+          git clone --recursive https://github.com/theos/theos.git $THEOS
+          echo "THEOS=$THEOS" >> $GITHUB_ENV
+
+      - name: Instalar SDK de iOS
+        run: |
+          cd $THEOS/sdks
+          curl -L https://github.com/theos/sdks/archive/master.zip -o sdks.zip
+          unzip -q sdks.zip
+          mv sdks-master/*.sdk . || true
+          rm -rf sdks-master sdks.zip
+          ls
+
+      - name: Compilar (.deb + .dylib)
+        run: |
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless || make package FINALPACKAGE=1
+          mkdir -p dist
+          cp packages/*.deb dist/ 2>/dev/null || true
+          find . -name "AZAWhats.dylib" -exec cp {} dist/ \; 2>/dev/null || true
+          ls -la dist
+
+      - name: Subir artefactos
+        uses: actions/upload-artifact@v4
+        with:
+          name: AZAWhats
+          path: dist/*
+
+      - name: Publicar Release con changelog
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          body_path: CHANGELOG.md
+          name: AZAWhats ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
