@@ -2,8 +2,9 @@ name: Build AZAWhats
 
 on:
   push:
-    tags: [ "v*" ]
-  workflow_dispatch:
+    branches: [ "main" ]     # compila solo cada vez que subís/cambiás un archivo
+    tags: [ "v*" ]           # un tag vX.Y.Z además publica el release
+  workflow_dispatch:         # y también se puede lanzar a mano
 
 permissions:
   contents: write
@@ -43,3 +44,4 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
