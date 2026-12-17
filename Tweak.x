@@ -3,13 +3,12 @@
 #import "AZATheme.h"
 
 // =====================================================================
-// AZAWhats — punto de entrada dentro de WhatsApp.
-//
-// BASE (funciona en cualquier versión): un botón flotante "AW" que abre
-// el menú de AZAWhats. Es el acceso garantizado mientras conectamos el
-// botón junto a "Chats" y la fila en Configuración (eso depende de las
-// clases internas de tu versión de WhatsApp — se llena en la fase 2).
+// AZAWhats — entrada dentro de los Ajustes de WhatsApp.
+// Detecta la pantalla de Ajustes (su clase contiene "settings") y mete
+// una entrada "AZAWhats" arriba de la lista. Ya NO hay botón flotante.
 // =====================================================================
+
+static const NSInteger kAZATag = 990027;
 
 static UIViewController *AZATopViewController(void) {
     UIWindow *key = nil;
@@ -42,61 +41,18 @@ static void AZAOpenSettings(void) {
 - (void)dismissAZA { [self dismissViewControllerAnimated:YES completion:nil]; }
 @end
 
-// Declaramos los métodos que agregamos a UIWindow para que el compilador los conozca.
-@interface UIWindow (AZA)
-- (void)azaAddFloatingButton;
-- (void)azaButtonTapped;
-- (void)azaPan:(UIPanGestureRecognizer *)g;
-@end
-
-static const NSInteger kAZATag = 990027;
-
-
-%hook UIWindow
-
-- (void)makeKeyAndVisible {
-    %orig;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)),
-                       dispatch_get_main_queue(), ^{
-            [self azaAddFloatingButton];
-        });
-    });
+// Busca la primera UITableView dentro de una vista
+static UITableView *AZAFindTableView(UIView *v) {
+    if ([v isKindOfClass:UITableView.class]) return (UITableView *)v;
+    for (UIView *s in v.subviews) {
+        UITableView *t = AZAFindTableView(s);
+        if (t) return t;
+    }
+    return nil;
 }
 
-%new
-- (void)azaAddFloatingButton {
-    if ([self viewWithTag:kAZATag]) return;
-
-    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
-    b.tag = kAZATag;
-    b.frame = CGRectMake(self.bounds.size.width - 64,
-                         self.bounds.size.height - 160, 48, 48);
-    b.layer.cornerRadius = 24;
-    // Look nativo: círculo gris como los botones de arriba de WhatsApp
-    b.backgroundColor = [UIColor colorWithWhite:0.17 alpha:0.95];
-    [b setTitle:@"AW" forState:UIControlStateNormal];
-    [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightBold];
-    [b addTarget:self action:@selector(azaButtonTapped) forControlEvents:UIControlEventTouchUpInside];
-
-    // Fijo (sin arrastrar)
-    [self addSubview:b];
-}
-
-%new
-- (void)azaButtonTapped { AZAOpenSettings(); }
-
-%end
-
-
-// ---------------------------------------------------------------------
-// Intento de integración nativa: agregar "AW" a la barra de la pantalla
-// de Chats. Si en tu versión el título no se detecta así, lo ajustamos.
-// ---------------------------------------------------------------------
 @interface UIViewController (AZA)
-- (void)azaOpenFromBar;
+- (void)azaOpenFromBanner;
 @end
 
 %hook UIViewController
@@ -104,32 +60,61 @@ static const NSInteger kAZATag = 990027;
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     @try {
-        NSString *t = self.navigationItem.title ?: self.title;
-        if (![t isEqualToString:@"Chats"]) return;
+        NSString *cls = [NSStringFromClass([self class]) lowercaseString];
+        if (![cls containsString:@"settings"]) return;   // solo pantallas de ajustes
 
-        for (UIBarButtonItem *it in self.navigationItem.rightBarButtonItems) {
-            if (it.tag == kAZATag) return; // ya está
-        }
-        UIBarButtonItem *aw = [[UIBarButtonItem alloc] initWithTitle:@"AW"
-            style:UIBarButtonItemStylePlain target:self action:@selector(azaOpenFromBar)];
-        aw.tag = kAZATag;
-        NSMutableArray *items = [self.navigationItem.rightBarButtonItems mutableCopy] ?: [NSMutableArray array];
-        [items addObject:aw];
-        self.navigationItem.rightBarButtonItems = items;
+        UITableView *tv = AZAFindTableView(self.view);
+        if (!tv) return;
+        if (tv.tableHeaderView) return;  // no pisar un header que ya exista / ya puesto
+
+        CGFloat w = tv.bounds.size.width > 0 ? tv.bounds.size.width : self.view.bounds.size.width;
+        UIView *banner = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 60)];
+        banner.tag = kAZATag;
+
+        // Tarjeta estilo WhatsApp (inset) con efecto Liquid Glass (translúcido)
+        UIView *card = [[UIView alloc] initWithFrame:CGRectMake(16, 6, w - 32, 48)];
+        card.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        card.layer.cornerRadius = 12;
+        card.clipsToBounds = YES;
+
+        UIBlurEffect *fx = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial];
+        UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:fx];
+        blur.frame = card.bounds;
+        blur.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        blur.userInteractionEnabled = NO;
+        [card addSubview:blur];
+
+        UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(16, 0, w - 32 - 44, 48)];
+        label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        label.text = @"AZAWhats";
+        label.textColor = [UIColor labelColor];     // color nativo, no dorado
+        label.font = [UIFont systemFontOfSize:17];
+        [card addSubview:label];
+
+        UIImageView *chev = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
+        chev.tintColor = [UIColor tertiaryLabelColor];
+        chev.contentMode = UIViewContentModeScaleAspectFit;
+        chev.frame = CGRectMake(w - 32 - 26, 17, 12, 14);
+        chev.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+        [card addSubview:chev];
+
+        UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
+        btn.frame = card.bounds;
+        btn.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [btn addTarget:self action:@selector(azaOpenFromBanner) forControlEvents:UIControlEventTouchUpInside];
+        [card addSubview:btn];
+
+        [banner addSubview:card];
+        tv.tableHeaderView = banner;
     } @catch (__unused NSException *e) {}
 }
 
 %new
-- (void)azaOpenFromBar { AZAOpenSettings(); }
+- (void)azaOpenFromBanner { AZAOpenSettings(); }
 
 %end
 
-
-// ---------------------------------------------------------------------
-// FASE 2 (por versión de WhatsApp): aquí van los %hook a las clases
-// internas de WhatsApp para:
-//   - Agregar la fila "AZAWhats" en Configuración.
-//   - Agregar el botón rápido junto al título "Chats".
-//   - Conectar cada función (ocultar escribiendo, visto, etc.).
-// Se completan con el volcado de headers de tu WhatsApp 26.44.74.
-// ---------------------------------------------------------------------
+// Valores por defecto: protección anti-detección activada de fábrica
+%ctor {
+    [[NSUserDefaults standardUserDefaults] registerDefaults:@{ @"antidetect": @YES }];
+}
