@@ -34,6 +34,14 @@ typedef NS_ENUM(NSInteger, AZARowType) {
 
 @implementation AZASettingsController
 
+// Estilo agrupado nativo (como los ajustes de WhatsApp/iOS)
+- (instancetype)init {
+    if (@available(iOS 13.0, *)) {
+        return [super initWithStyle:UITableViewStyleInsetGrouped];
+    }
+    return [super initWithStyle:UITableViewStyleGrouped];
+}
+
 #pragma mark - Builders
 
 static AZARow *T(NSString *title, NSString *sub, NSString *key, BOOL gold) {
@@ -53,20 +61,6 @@ static AZASection *S(NSString *header, NSArray *rows) {
 
 - (void)buildModel {
     #define L(a,b) [AZATheme t:a en:b]
-
-    AZASection *lic = [AZASection new];
-    lic.licenseGate = YES;
-    lic.header = L(@"Licencia", @"License");
-    BOOL active = AZALicense.shared.isActivated;
-    lic.rows = active
-        ? @[ Info(L(@"Estado", @"Status"), L(@"Activo", @"Active")) ]
-        : @[ Info(L(@"Estado", @"Status"), L(@"Bloqueado", @"Locked")),
-             B(L(@"Solicitar activación", @"Request activation"), @"requestActivationTapped") ];
-    lic.footer = active
-        ? L(@"AZAWhats está activo. Gracias por usar Grupo AZA.",
-            @"AZAWhats is active. Thanks for using Grupo AZA.")
-        : L(@"Todo queda bloqueado hasta que AZA apruebe tu acceso. No necesitás ningún código.",
-            @"Everything stays locked until AZA approves your access. No code needed.");
 
     NSArray *feature = @[
         S(L(@"Privacidad", @"Privacy"), @[
@@ -100,9 +94,7 @@ static AZASection *S(NSString *header, NSArray *rows) {
         ]),
     ];
 
-    NSMutableArray *all = [NSMutableArray arrayWithObject:lic];
-    [all addObjectsFromArray:feature];
-    self.sections = all;
+    self.sections = feature;
     #undef L
 }
 
@@ -113,11 +105,6 @@ static AZASection *S(NSString *header, NSArray *rows) {
     self.title = @"AZAWhats";
     [self buildModel];
     self.tableView.tableHeaderView = [self makeHeader];
-    // Verificamos la licencia contra el servidor al abrir.
-    [AZALicense.shared checkWithServer:^(BOOL activated) {
-        [self buildModel];
-        [self.tableView reloadData];
-    }];
 }
 
 - (UIView *)makeHeader {
@@ -152,7 +139,7 @@ static AZASection *S(NSString *header, NSArray *rows) {
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
     AZASection *sec = self.sections[ip.section];
     AZARow *row = sec.rows[ip.row];
-    BOOL locked = !AZALicense.shared.isActivated && !sec.licenseGate; // bloqueado si no hay licencia
+    BOOL locked = NO; (void)sec;
 
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     cell.textLabel.text = row.title;
@@ -206,8 +193,7 @@ static AZASection *S(NSString *header, NSArray *rows) {
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
     AZASection *sec = self.sections[ip.section];
     AZARow *row = sec.rows[ip.row];
-    BOOL locked = !AZALicense.shared.isActivated && !sec.licenseGate;
-    if (locked || row.type != AZARowButton) return;
+    if (row.type != AZARowButton) return;
 
     SEL sel = NSSelectorFromString(row.key);
     if ([self respondsToSelector:sel]) {

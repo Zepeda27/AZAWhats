@@ -74,32 +74,53 @@ static const NSInteger kAZATag = 990027;
     b.frame = CGRectMake(self.bounds.size.width - 64,
                          self.bounds.size.height - 160, 48, 48);
     b.layer.cornerRadius = 24;
-    b.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.92];
-    b.layer.borderWidth = 1.5;
-    b.layer.borderColor = [AZATheme gold].CGColor;
+    // Look nativo: círculo gris como los botones de arriba de WhatsApp
+    b.backgroundColor = [UIColor colorWithWhite:0.17 alpha:0.95];
     [b setTitle:@"AW" forState:UIControlStateNormal];
-    [b setTitleColor:[AZATheme gold] forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightHeavy];
-    b.layer.shadowColor = UIColor.blackColor.CGColor;
-    b.layer.shadowOpacity = 0.3; b.layer.shadowRadius = 6; b.layer.shadowOffset = CGSizeMake(0,3);
+    [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    b.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightBold];
     [b addTarget:self action:@selector(azaButtonTapped) forControlEvents:UIControlEventTouchUpInside];
 
-    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(azaPan:)];
-    [b addGestureRecognizer:pan];
-
+    // Fijo (sin arrastrar)
     [self addSubview:b];
 }
 
 %new
 - (void)azaButtonTapped { AZAOpenSettings(); }
 
-%new
-- (void)azaPan:(UIPanGestureRecognizer *)g {
-    UIView *b = g.view;
-    CGPoint t = [g translationInView:self];
-    b.center = CGPointMake(b.center.x + t.x, b.center.y + t.y);
-    [g setTranslation:CGPointZero inView:self];
+%end
+
+
+// ---------------------------------------------------------------------
+// Intento de integración nativa: agregar "AW" a la barra de la pantalla
+// de Chats. Si en tu versión el título no se detecta así, lo ajustamos.
+// ---------------------------------------------------------------------
+@interface UIViewController (AZA)
+- (void)azaOpenFromBar;
+@end
+
+%hook UIViewController
+
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    @try {
+        NSString *t = self.navigationItem.title ?: self.title;
+        if (![t isEqualToString:@"Chats"]) return;
+
+        for (UIBarButtonItem *it in self.navigationItem.rightBarButtonItems) {
+            if (it.tag == kAZATag) return; // ya está
+        }
+        UIBarButtonItem *aw = [[UIBarButtonItem alloc] initWithTitle:@"AW"
+            style:UIBarButtonItemStylePlain target:self action:@selector(azaOpenFromBar)];
+        aw.tag = kAZATag;
+        NSMutableArray *items = [self.navigationItem.rightBarButtonItems mutableCopy] ?: [NSMutableArray array];
+        [items addObject:aw];
+        self.navigationItem.rightBarButtonItems = items;
+    } @catch (__unused NSException *e) {}
 }
+
+%new
+- (void)azaOpenFromBar { AZAOpenSettings(); }
 
 %end
 
