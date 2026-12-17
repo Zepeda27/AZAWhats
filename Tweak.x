@@ -42,6 +42,15 @@ static void AZAOpenSettings(void) {
 - (void)dismissAZA { [self dismissViewControllerAnimated:YES completion:nil]; }
 @end
 
+// Declaramos los métodos que agregamos a UIWindow para que el compilador los conozca.
+@interface UIWindow (AZA)
+- (void)azaAddFloatingButton;
+- (void)azaButtonTapped;
+- (void)azaPan:(UIPanGestureRecognizer *)g;
+@end
+
+static const NSInteger kAZATag = 990027;
+
 
 %hook UIWindow
 
@@ -58,10 +67,10 @@ static void AZAOpenSettings(void) {
 
 %new
 - (void)azaAddFloatingButton {
-    if ([self viewWithTag:0xAZA]) return;
+    if ([self viewWithTag:kAZATag]) return;
 
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
-    b.tag = 0xAZA;
+    b.tag = kAZATag;
     b.frame = CGRectMake(self.bounds.size.width - 64,
                          self.bounds.size.height - 160, 48, 48);
     b.layer.cornerRadius = 24;

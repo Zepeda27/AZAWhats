@@ -20,7 +20,6 @@ static NSString *const kLangKey = @"azawhats_language";
                 }
             }
         }
-        if (!w) w = UIApplication.sharedApplication.delegate.window;
         UIColor *tint = w.tintColor;
         if (tint) return tint;
     } @catch (__unused NSException *e) {}
