@@ -1,0 +1,9 @@
+Package: com.grupoaza.azawhats
+Name: AZAWhats
+Version: 1.0.0
+Architecture: iphoneos-arm64
+Description: Privacidad y extras para WhatsApp — Grupo AZA
+Maintainer: AZA
+Author: AZA <@Zfull27>
+Section: Tweaks
+Depends: mobilesubstrate
