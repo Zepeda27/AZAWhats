@@ -52,7 +52,7 @@ static AZASection *S(NSString *header, NSArray *rows) {
 }
 
 - (void)buildModel {
-    #define L(es,en) [AZATheme t:es en:en]
+    #define L(a,b) [AZATheme t:a en:b]
 
     AZASection *lic = [AZASection new];
     lic.licenseGate = YES;
