@@ -1,12 +1,10 @@
 #import "AZASettingsController.h"
 #import "AZATheme.h"
-#import "AZALicense.h"
 
 // Tipos de fila
 typedef NS_ENUM(NSInteger, AZARowType) {
     AZARowToggle,   // interruptor (guarda BOOL en NSUserDefaults con 'key')
-    AZARowButton,   // botón de acción (selector por nombre en 'key')
-    AZARowInfo,     // texto informativo (title + value)
+    AZARowButton,   // fila con flecha (acción por nombre de selector en 'key')
 };
 
 @interface AZARow : NSObject
@@ -14,16 +12,13 @@ typedef NS_ENUM(NSInteger, AZARowType) {
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic, copy) NSString *subtitle;
 @property (nonatomic, copy) NSString *key;
-@property (nonatomic, copy) NSString *value;
-@property (nonatomic) BOOL gold;   // acento dorado en el switch
+@property (nonatomic) BOOL gold;
 @end
 @implementation AZARow @end
 
 @interface AZASection : NSObject
 @property (nonatomic, copy) NSString *header;
-@property (nonatomic, copy) NSString *footer;
 @property (nonatomic, strong) NSArray<AZARow *> *rows;
-@property (nonatomic) BOOL licenseGate; // sección de licencia (siempre activa)
 @end
 @implementation AZASection @end
 
@@ -34,11 +29,8 @@ typedef NS_ENUM(NSInteger, AZARowType) {
 
 @implementation AZASettingsController
 
-// Estilo agrupado nativo (como los ajustes de WhatsApp/iOS)
 - (instancetype)init {
-    if (@available(iOS 13.0, *)) {
-        return [super initWithStyle:UITableViewStyleInsetGrouped];
-    }
+    if (@available(iOS 13.0, *)) return [super initWithStyle:UITableViewStyleInsetGrouped];
     return [super initWithStyle:UITableViewStyleGrouped];
 }
 
@@ -61,23 +53,55 @@ static NSString *AZAIconFor(NSString *key) {
     static NSDictionary *m; static dispatch_once_t once;
     dispatch_once(&once, ^{
         m = @{
-            @"hide_typing": @"ellipsis.bubble",
-            @"hide_bluetick": @"checkmark.circle",
-            @"hide_online": @"circle.dotted",
-            @"ghost_mode": @"theatermasks",
-            @"status_stealth": @"eye.slash",
-            @"status_download": @"arrow.down.circle",
-            @"status_keep": @"clock.arrow.circlepath",
-            @"anti_revoke": @"trash.slash",
-            @"view_once": @"1.circle",
-            @"translator": @"globe",
-            @"faceid": @"faceid",
-            @"panic": @"exclamationmark.shield",
-            @"antidetect": @"shield.lefthalf.filled",
+            // Privacidad
+            @"hide_typing": @"ellipsis.bubble", @"hide_bluetick": @"checkmark.circle",
+            @"hide_online": @"circle.dotted", @"hide_audio_mic": @"mic.slash",
+            @"ghost_mode": @"theatermasks", @"scheduled_avail": @"clock",
+            @"exceptions": @"person.2",
+            // Estados
+            @"status_stealth": @"eye.slash", @"status_download": @"arrow.down.circle",
+            @"status_keep": @"clock.arrow.circlepath", @"status_ring": @"circle.circle",
+            @"status_grid": @"square.grid.2x2",
+            // Mensajes
+            @"anti_revoke": @"trash.slash", @"view_once": @"1.circle",
+            @"hide_forwarded": @"arrowshape.turn.up.right", @"confirm_call": @"phone",
+            @"schedule_msg": @"calendar", @"auto_reply": @"bubble.left.and.bubble.right",
+            @"translator": @"globe", @"time_capsule": @"hourglass",
+            @"unlimited_forward": @"arrow.up.right", @"chat_stats": @"chart.bar",
+            @"search_by_date": @"calendar.badge.clock", @"self_destruct": @"timer",
+            // Multimedia
+            @"original_quality": @"photo", @"audio_speed": @"gauge",
+            @"record_calls": @"recordingtape", @"file_viewer": @"folder",
+            @"transcribe_audio": @"text.bubble", @"pip_video": @"pip",
+            @"chat_bubble": @"bubble.left.circle",
+            // Seguridad
+            @"faceid": @"faceid", @"blur_on_exit": @"eye.slash.circle",
+            @"block_screenshots": @"rectangle.slash", @"antidetect": @"shield.lefthalf.filled",
+            @"panic_gesture": @"exclamationmark.shield", @"intruder_photo": @"camera.viewfinder",
+            @"emergency_wipe": @"trash.circle", @"hide_notif_content": @"bell.slash",
+            // Apariencia
+            @"fonts": @"textformat", @"text_size": @"textformat.size",
+            @"themes": @"paintpalette", @"theme_per_chat": @"paintbrush",
+            @"sounds": @"speaker.wave.2", @"app_icon": @"app.badge",
+            @"nav_bar": @"squares.below.rectangle", @"toggleLanguage": @"character.bubble",
             @"block_ads": @"nosign",
-            @"toggleLanguage": @"character.bubble",
-            @"clearCacheTapped": @"trash",
-            @"autoclean": @"sparkles",
+            // Ubicación
+            @"fake_location": @"mappin.and.ellipse", @"fake_route": @"location.north.line",
+            @"saved_locations": @"bookmark", @"location_history": @"clock.arrow.circlepath",
+            // Contactos
+            @"fake_contact": @"person.crop.circle.badge.questionmark", @"who_added": @"person.badge.minus",
+            // Respaldo
+            @"backup_export": @"arrow.up.doc", @"backup_import": @"arrow.down.doc",
+            @"backup_auto": @"externaldrive.badge.timemachine",
+            // Almacenamiento
+            @"clearCacheTapped": @"trash", @"auto_clean": @"sparkles",
+            // Avanzado
+            @"background_mode": @"bolt.horizontal", @"open_links": @"link",
+            @"auto_update": @"arrow.triangle.2.circlepath", @"aza_news": @"megaphone",
+            @"write_unsaved": @"square.and.pencil", @"save_deleted_status": @"eye.trianglebadge.exclamationmark",
+            // Acerca de
+            @"openWeb": @"globe", @"openSupport": @"bubble.left", @"openCert": @"checkmark.seal",
+            @"openGithub": @"chevron.left.forwardslash.chevron.right",
         };
     });
     return m[key];
@@ -86,39 +110,101 @@ static NSString *AZAIconFor(NSString *key) {
 - (void)buildModel {
     #define L(a,b) [AZATheme t:a en:b]
 
-    NSArray *feature = @[
+    self.sections = @[
         S(L(@"Privacidad", @"Privacy"), @[
             T(L(@"Ocultar \"escribiendo…\"", @"Hide \"typing…\""), nil, @"hide_typing", NO),
             T(L(@"Ocultar visto azul", @"Hide blue ticks"), nil, @"hide_bluetick", NO),
             T(L(@"Ocultar \"en línea\"", @"Hide \"online\""), nil, @"hide_online", NO),
+            T(L(@"Audios sin micrófono azul", @"Listen audio silently"), nil, @"hide_audio_mic", NO),
             T(L(@"Modo Fantasma", @"Ghost Mode"), L(@"Toda la privacidad de golpe", @"All privacy at once"), @"ghost_mode", YES),
+            T(L(@"Disponibilidad programada", @"Scheduled availability"), nil, @"scheduled_avail", NO),
+            B(L(@"Excepciones por contacto", @"Per-contact exceptions"), @"comingSoonTapped"),
         ]),
         S(L(@"Estados", @"Status"), @[
             T(L(@"Ver sin que se note", @"View without a trace"), nil, @"status_stealth", NO),
             T(L(@"Descargar estados", @"Download status"), nil, @"status_download", NO),
             T(L(@"Guardar estados vencidos", @"Keep expired status"), nil, @"status_keep", NO),
+            T(L(@"Anillo de estado", @"Status ring"), nil, @"status_ring", NO),
+            T(L(@"Novedades en cuadrícula", @"Status grid"), nil, @"status_grid", NO),
         ]),
         S(L(@"Mensajes", @"Messages"), @[
             T(L(@"Ver mensajes eliminados", @"See deleted messages"), nil, @"anti_revoke", NO),
             T(L(@"\"Ver una vez\" sin límite", @"Unlimited view-once"), nil, @"view_once", NO),
+            T(L(@"Ocultar \"Reenviado\"", @"Hide \"Forwarded\""), nil, @"hide_forwarded", NO),
+            T(L(@"Confirmar antes de llamar", @"Confirm before calling"), nil, @"confirm_call", NO),
+            T(L(@"Programar mensajes", @"Schedule messages"), nil, @"schedule_msg", NO),
+            T(L(@"Respuestas automáticas", @"Auto replies"), nil, @"auto_reply", NO),
             T(L(@"Traductor en el chat (ES/EN)", @"In-chat translator (ES/EN)"), nil, @"translator", NO),
+            T(L(@"Cápsula del tiempo", @"Time capsule"), nil, @"time_capsule", NO),
+            T(L(@"Quitar límite de reenvío", @"Remove forward limit"), nil, @"unlimited_forward", NO),
+            B(L(@"Estadísticas del chat", @"Chat statistics"), @"comingSoonTapped"),
+            T(L(@"Buscar por fecha", @"Search by date"), nil, @"search_by_date", NO),
+            T(L(@"Autodestruir sin aviso", @"Self-destruct, no notice"), nil, @"self_destruct", NO),
+        ]),
+        S(L(@"Multimedia", @"Media"), @[
+            T(L(@"Enviar en calidad original", @"Send in original quality"), nil, @"original_quality", NO),
+            T(L(@"Velocidad de audios", @"Audio speed"), nil, @"audio_speed", NO),
+            T(L(@"Grabar llamadas", @"Record calls"), nil, @"record_calls", NO),
+            B(L(@"Visor de archivos", @"File viewer"), @"comingSoonTapped"),
+            T(L(@"Transcribir audios a texto", @"Transcribe audio"), nil, @"transcribe_audio", NO),
+            T(L(@"Video flotante (PiP)", @"Floating video (PiP)"), nil, @"pip_video", NO),
+            T(L(@"Burbuja de chat flotante", @"Floating chat bubble"), nil, @"chat_bubble", NO),
         ]),
         S(L(@"Seguridad", @"Security"), @[
             T(L(@"Bloqueo con Face ID", @"Face ID lock"), nil, @"faceid", NO),
-            T(L(@"Modo pánico por gesto", @"Panic gesture"), nil, @"panic", YES),
+            T(L(@"Desenfocar al salir", @"Blur on exit"), nil, @"blur_on_exit", NO),
+            T(L(@"Bloquear capturas", @"Block screenshots"), nil, @"block_screenshots", NO),
             T(L(@"Protección anti-detección", @"Anti-detection"), nil, @"antidetect", YES),
+            T(L(@"Modo pánico por gesto", @"Panic gesture"), nil, @"panic_gesture", YES),
+            T(L(@"Foto a quien falle el acceso", @"Photo on failed unlock"), nil, @"intruder_photo", NO),
+            B(L(@"Borrado de emergencia", @"Emergency wipe"), @"comingSoonTapped"),
+            T(L(@"Ocultar contenido en notificaciones", @"Hide notification content"), nil, @"hide_notif_content", NO),
         ]),
         S(L(@"Apariencia", @"Appearance"), @[
-            T(L(@"Bloquear anuncios de Meta", @"Block Meta ads"), nil, @"block_ads", NO),
+            B(L(@"Fuentes", @"Fonts"), @"comingSoonTapped"),
+            B(L(@"Tamaño de letra", @"Text size"), @"comingSoonTapped"),
+            B(L(@"Temas y colores", @"Themes & colors"), @"comingSoonTapped"),
+            T(L(@"Tema por chat", @"Per-chat theme"), nil, @"theme_per_chat", NO),
+            B(L(@"Sonidos", @"Sounds"), @"comingSoonTapped"),
+            B(L(@"Icono de la app", @"App icon"), @"comingSoonTapped"),
+            B(L(@"Personalizar barra inferior", @"Customize bottom bar"), @"comingSoonTapped"),
             B(L(@"Idioma: ", @"Language: "), @"toggleLanguage"),
+            T(L(@"Bloquear anuncios de Meta", @"Block Meta ads"), nil, @"block_ads", NO),
+        ]),
+        S(L(@"Ubicación", @"Location"), @[
+            T(L(@"Ubicación falsa fija", @"Fixed fake location"), nil, @"fake_location", NO),
+            T(L(@"Ruta falsa en tiempo real", @"Live fake route"), nil, @"fake_route", NO),
+            B(L(@"Ubicaciones guardadas", @"Saved locations"), @"comingSoonTapped"),
+            B(L(@"Historial de ubicaciones", @"Location history"), @"comingSoonTapped"),
+        ]),
+        S(L(@"Contactos", @"Contacts"), @[
+            B(L(@"Contacto falso", @"Fake contact"), @"comingSoonTapped"),
+            B(L(@"Quién te agendó o eliminó", @"Who added / removed you"), @"comingSoonTapped"),
+        ]),
+        S(L(@"Respaldo", @"Backup"), @[
+            B(L(@"Exportar respaldo", @"Export backup"), @"comingSoonTapped"),
+            B(L(@"Importar / restaurar", @"Import / restore"), @"comingSoonTapped"),
+            T(L(@"Respaldo automático", @"Auto backup"), nil, @"backup_auto", NO),
         ]),
         S(L(@"Almacenamiento", @"Storage"), @[
             B(L(@"Borrar caché", @"Clear cache"), @"clearCacheTapped"),
-            T(L(@"Limpieza automática", @"Auto clean"), nil, @"autoclean", YES),
+            T(L(@"Limpieza automática", @"Auto clean"), nil, @"auto_clean", YES),
+        ]),
+        S(L(@"Avanzado", @"Advanced"), @[
+            T(L(@"Modo en segundo plano", @"Background mode"), nil, @"background_mode", NO),
+            T(L(@"Abrir links en WhatsApp", @"Open links in WhatsApp"), nil, @"open_links", YES),
+            T(L(@"Guardar estados borrados", @"Keep deleted status"), nil, @"save_deleted_status", NO),
+            B(L(@"Escribir a número sin guardar", @"Message unsaved number"), @"comingSoonTapped"),
+            B(L(@"Buscar actualización", @"Check for update"), @"comingSoonTapped"),
+            B(L(@"Centro de avisos AZA", @"AZA news center"), @"comingSoonTapped"),
+        ]),
+        S(@"AZA", @[
+            B(L(@"Página web", @"Website"), @"comingSoonTapped"),
+            B(L(@"Soporte (@Zfull27)", @"Support (@Zfull27)"), @"comingSoonTapped"),
+            B(L(@"Comprar certificado (@Zfull27)", @"Buy certificate (@Zfull27)"), @"comingSoonTapped"),
+            B(L(@"GitHub", @"GitHub"), @"comingSoonTapped"),
         ]),
     ];
-
-    self.sections = feature;
     #undef L
 }
 
@@ -133,23 +219,19 @@ static NSString *AZAIconFor(NSString *key) {
 
 - (UIView *)makeHeader {
     UIView *h = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 120)];
-
     UILabel *aw = [[UILabel alloc] initWithFrame:CGRectMake(0, 24, h.bounds.size.width, 52)];
     aw.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     aw.textAlignment = NSTextAlignmentCenter;
     aw.text = @"AW";
     aw.font = [UIFont systemFontOfSize:44 weight:UIFontWeightHeavy];
     aw.textColor = [AZATheme gold];
-
     UILabel *name = [[UILabel alloc] initWithFrame:CGRectMake(0, 80, h.bounds.size.width, 22)];
     name.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     name.textAlignment = NSTextAlignmentCenter;
-    name.text = [NSString stringWithFormat:@"AZAWhats · Grupo AZA · v1.0"];
+    name.text = @"AZAWhats · Grupo AZA · v1.0";
     name.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
     name.textColor = [UIColor secondaryLabelColor];
-
-    [h addSubview:aw];
-    [h addSubview:name];
+    [h addSubview:aw]; [h addSubview:name];
     return h;
 }
 
@@ -158,12 +240,9 @@ static NSString *AZAIconFor(NSString *key) {
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return self.sections.count; }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return self.sections[s].rows.count; }
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return self.sections[s].header; }
-- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s { return self.sections[s].footer; }
 
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
-    AZASection *sec = self.sections[ip.section];
-    AZARow *row = sec.rows[ip.row];
-    BOOL locked = NO; (void)sec;
+    AZARow *row = self.sections[ip.section].rows[ip.row];
 
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     cell.textLabel.text = row.title;
@@ -177,54 +256,28 @@ static NSString *AZAIconFor(NSString *key) {
         cell.imageView.tintColor = [UIColor labelColor];
     }
 
-    if (locked) {
-        cell.textLabel.textColor = [UIColor tertiaryLabelColor];
-        UIImageView *lock = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"lock.fill"]];
-        lock.tintColor = [UIColor tertiaryLabelColor];
-        cell.accessoryView = lock;
-        return cell;
-    }
-
-    switch (row.type) {
-        case AZARowToggle: {
-            UISwitch *sw = [UISwitch new];
-            sw.on = [[NSUserDefaults standardUserDefaults] boolForKey:row.key];
-            sw.onTintColor = row.gold ? [AZATheme gold] : [AZATheme accent];
-            sw.tag = ip.section * 1000 + ip.row;
-            [sw addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
-            cell.accessoryView = sw;
-            break;
-        }
-        case AZARowButton: {
-            cell.textLabel.textColor = [AZATheme accent];
-            cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-            if ([row.key isEqualToString:@"toggleLanguage"]) {
-                cell.textLabel.text = [row.title stringByAppendingString:
-                    [[AZATheme language] isEqualToString:@"en"] ? @"English" : @"Español"];
-            }
-            break;
-        }
-        case AZARowInfo: {
-            cell.detailTextLabel.text = nil;
-            UILabel *val = [[UILabel alloc] init];
-            val.text = row.value;
-            val.font = [UIFont systemFontOfSize:15];
-            BOOL activeState = [row.value isEqualToString:[AZATheme t:@"Activo" en:@"Active"]];
-            val.textColor = activeState ? [UIColor systemGreenColor]
-                                        : [UIColor systemRedColor];
-            [val sizeToFit];
-            cell.accessoryView = val;
-            break;
+    if (row.type == AZARowToggle) {
+        UISwitch *sw = [UISwitch new];
+        sw.on = [[NSUserDefaults standardUserDefaults] boolForKey:row.key];
+        sw.onTintColor = row.gold ? [AZATheme gold] : [AZATheme accent];
+        sw.tag = ip.section * 1000 + ip.row;
+        [sw addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = sw;
+    } else {
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        if ([row.key isEqualToString:@"toggleLanguage"]) {
+            cell.textLabel.text = [row.title stringByAppendingString:
+                [[AZATheme language] isEqualToString:@"en"] ? @"English" : @"Español"];
         }
     }
     return cell;
 }
 
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
-    AZASection *sec = self.sections[ip.section];
-    AZARow *row = sec.rows[ip.row];
+    AZARow *row = self.sections[ip.section].rows[ip.row];
+    [t deselectRowAtIndexPath:ip animated:YES];
     if (row.type != AZARowButton) return;
-
     SEL sel = NSSelectorFromString(row.key);
     if ([self respondsToSelector:sel]) {
         #pragma clang diagnostic push
@@ -232,7 +285,6 @@ static NSString *AZAIconFor(NSString *key) {
         [self performSelector:sel];
         #pragma clang diagnostic pop
     }
-    [t deselectRowAtIndexPath:ip animated:YES];
 }
 
 - (void)toggleChanged:(UISwitch *)sw {
@@ -244,19 +296,6 @@ static NSString *AZAIconFor(NSString *key) {
 
 #pragma mark - Actions
 
-- (void)requestActivationTapped {
-    [self alert:[AZATheme t:@"Enviando solicitud…" en:@"Sending request…"] message:nil];
-    [AZALicense.shared requestActivation:^(BOOL ok, NSString *message) {
-        [self dismissViewControllerAnimated:YES completion:^{
-            [self alert:ok ? [AZATheme t:@"Solicitud enviada" en:@"Request sent"]
-                           : [AZATheme t:@"No se pudo enviar" en:@"Could not send"]
-                message:ok ? [AZATheme t:@"AZA recibirá tu solicitud en Telegram. Cuando apruebe, se desbloquea solo."
-                                     en:@"AZA will get your request on Telegram. It unlocks automatically once approved."]
-                           : nil];
-        }];
-    }];
-}
-
 - (void)toggleLanguage {
     [AZATheme setLanguage:[[AZATheme language] isEqualToString:@"en"] ? @"es" : @"en"];
     [self buildModel];
@@ -264,13 +303,18 @@ static NSString *AZAIconFor(NSString *key) {
 }
 
 - (void)clearCacheTapped {
-    // Limpieza básica del caché temporal de la app (seguro, no toca chats).
     NSString *tmp = NSTemporaryDirectory();
     NSFileManager *fm = NSFileManager.defaultManager;
     for (NSString *f in [fm contentsOfDirectoryAtPath:tmp error:nil]) {
         [fm removeItemAtPath:[tmp stringByAppendingPathComponent:f] error:nil];
     }
     [self alert:[AZATheme t:@"Caché borrada" en:@"Cache cleared"] message:nil];
+}
+
+- (void)comingSoonTapped {
+    [self alert:[AZATheme t:@"Próximamente" en:@"Coming soon"]
+        message:[AZATheme t:@"Esta función se conecta en la siguiente actualización."
+                         en:@"This feature will be connected in the next update."]];
 }
 
 - (void)alert:(NSString *)title message:(NSString *)msg {
