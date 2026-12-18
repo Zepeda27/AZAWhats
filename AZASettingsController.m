@@ -4,7 +4,7 @@
 // Tipos de fila
 typedef NS_ENUM(NSInteger, AZARowType) {
     AZARowToggle,   // interruptor (guarda BOOL en NSUserDefaults con 'key')
-    AZARowButton,   // fila con flecha (acción por nombre de selector en 'key')
+    AZARowButton,   // fila con flecha (acción por nombre de selector en 'key'; si no existe, "Próximamente")
 };
 
 @interface AZARow : NSObject
@@ -41,14 +41,16 @@ static AZARow *T(NSString *title, NSString *sub, NSString *key, BOOL gold) {
     r.type = AZARowToggle; r.title = title; r.subtitle = sub; r.key = key; r.gold = gold;
     return r;
 }
-static AZARow *B(NSString *title, NSString *selectorName) {
-    AZARow *r = [AZARow new]; r.type = AZARowButton; r.title = title; r.key = selectorName; return r;
+// Fila con flecha. 'key' es a la vez su icono y su acción: si existe un método con
+// ese nombre se ejecuta; si no, muestra "Próximamente".
+static AZARow *B(NSString *title, NSString *key) {
+    AZARow *r = [AZARow new]; r.type = AZARowButton; r.title = title; r.key = key; return r;
 }
 static AZASection *S(NSString *header, NSArray *rows) {
     AZASection *s = [AZASection new]; s.header = header; s.rows = rows; return s;
 }
 
-// Icono (SF Symbol) por fila, estilo nativo de WhatsApp
+// Icono (SF Symbol) por fila
 static NSString *AZAIconFor(NSString *key) {
     static NSDictionary *m; static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -99,7 +101,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"background_mode": @"bolt.horizontal", @"open_links": @"link",
             @"auto_update": @"arrow.triangle.2.circlepath", @"aza_news": @"megaphone",
             @"write_unsaved": @"square.and.pencil", @"save_deleted_status": @"eye.trianglebadge.exclamationmark",
-            // Acerca de
+            // AZA
             @"openWeb": @"globe", @"openSupport": @"bubble.left", @"openCert": @"checkmark.seal",
             @"openGithub": @"chevron.left.forwardslash.chevron.right",
         };
@@ -118,7 +120,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Audios sin micrófono azul", @"Listen audio silently"), nil, @"hide_audio_mic", NO),
             T(L(@"Modo Fantasma", @"Ghost Mode"), L(@"Toda la privacidad de golpe", @"All privacy at once"), @"ghost_mode", YES),
             T(L(@"Disponibilidad programada", @"Scheduled availability"), nil, @"scheduled_avail", NO),
-            B(L(@"Excepciones por contacto", @"Per-contact exceptions"), @"comingSoonTapped"),
+            B(L(@"Excepciones por contacto", @"Per-contact exceptions"), @"exceptions"),
         ]),
         S(L(@"Estados", @"Status"), @[
             T(L(@"Ver sin que se note", @"View without a trace"), nil, @"status_stealth", NO),
@@ -137,7 +139,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Traductor en el chat (ES/EN)", @"In-chat translator (ES/EN)"), nil, @"translator", NO),
             T(L(@"Cápsula del tiempo", @"Time capsule"), nil, @"time_capsule", NO),
             T(L(@"Quitar límite de reenvío", @"Remove forward limit"), nil, @"unlimited_forward", NO),
-            B(L(@"Estadísticas del chat", @"Chat statistics"), @"comingSoonTapped"),
+            B(L(@"Estadísticas del chat", @"Chat statistics"), @"chat_stats"),
             T(L(@"Buscar por fecha", @"Search by date"), nil, @"search_by_date", NO),
             T(L(@"Autodestruir sin aviso", @"Self-destruct, no notice"), nil, @"self_destruct", NO),
         ]),
@@ -145,7 +147,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Enviar en calidad original", @"Send in original quality"), nil, @"original_quality", NO),
             T(L(@"Velocidad de audios", @"Audio speed"), nil, @"audio_speed", NO),
             T(L(@"Grabar llamadas", @"Record calls"), nil, @"record_calls", NO),
-            B(L(@"Visor de archivos", @"File viewer"), @"comingSoonTapped"),
+            B(L(@"Visor de archivos", @"File viewer"), @"file_viewer"),
             T(L(@"Transcribir audios a texto", @"Transcribe audio"), nil, @"transcribe_audio", NO),
             T(L(@"Video flotante (PiP)", @"Floating video (PiP)"), nil, @"pip_video", NO),
             T(L(@"Burbuja de chat flotante", @"Floating chat bubble"), nil, @"chat_bubble", NO),
@@ -157,33 +159,33 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Protección anti-detección", @"Anti-detection"), nil, @"antidetect", YES),
             T(L(@"Modo pánico por gesto", @"Panic gesture"), nil, @"panic_gesture", YES),
             T(L(@"Foto a quien falle el acceso", @"Photo on failed unlock"), nil, @"intruder_photo", NO),
-            B(L(@"Borrado de emergencia", @"Emergency wipe"), @"comingSoonTapped"),
+            B(L(@"Borrado de emergencia", @"Emergency wipe"), @"emergency_wipe"),
             T(L(@"Ocultar contenido en notificaciones", @"Hide notification content"), nil, @"hide_notif_content", NO),
         ]),
         S(L(@"Apariencia", @"Appearance"), @[
-            B(L(@"Fuentes", @"Fonts"), @"comingSoonTapped"),
-            B(L(@"Tamaño de letra", @"Text size"), @"comingSoonTapped"),
-            B(L(@"Temas y colores", @"Themes & colors"), @"comingSoonTapped"),
+            B(L(@"Fuentes", @"Fonts"), @"fonts"),
+            B(L(@"Tamaño de letra", @"Text size"), @"text_size"),
+            B(L(@"Temas y colores", @"Themes & colors"), @"themes"),
             T(L(@"Tema por chat", @"Per-chat theme"), nil, @"theme_per_chat", NO),
-            B(L(@"Sonidos", @"Sounds"), @"comingSoonTapped"),
-            B(L(@"Icono de la app", @"App icon"), @"comingSoonTapped"),
-            B(L(@"Personalizar barra inferior", @"Customize bottom bar"), @"comingSoonTapped"),
+            B(L(@"Sonidos", @"Sounds"), @"sounds"),
+            B(L(@"Icono de la app", @"App icon"), @"app_icon"),
+            B(L(@"Personalizar barra inferior", @"Customize bottom bar"), @"nav_bar"),
             B(L(@"Idioma: ", @"Language: "), @"toggleLanguage"),
             T(L(@"Bloquear anuncios de Meta", @"Block Meta ads"), nil, @"block_ads", NO),
         ]),
         S(L(@"Ubicación", @"Location"), @[
             T(L(@"Ubicación falsa fija", @"Fixed fake location"), nil, @"fake_location", NO),
             T(L(@"Ruta falsa en tiempo real", @"Live fake route"), nil, @"fake_route", NO),
-            B(L(@"Ubicaciones guardadas", @"Saved locations"), @"comingSoonTapped"),
-            B(L(@"Historial de ubicaciones", @"Location history"), @"comingSoonTapped"),
+            B(L(@"Ubicaciones guardadas", @"Saved locations"), @"saved_locations"),
+            B(L(@"Historial de ubicaciones", @"Location history"), @"location_history"),
         ]),
         S(L(@"Contactos", @"Contacts"), @[
-            B(L(@"Contacto falso", @"Fake contact"), @"comingSoonTapped"),
-            B(L(@"Quién te agendó o eliminó", @"Who added / removed you"), @"comingSoonTapped"),
+            B(L(@"Contacto falso", @"Fake contact"), @"fake_contact"),
+            B(L(@"Quién te agendó o eliminó", @"Who added / removed you"), @"who_added"),
         ]),
         S(L(@"Respaldo", @"Backup"), @[
-            B(L(@"Exportar respaldo", @"Export backup"), @"comingSoonTapped"),
-            B(L(@"Importar / restaurar", @"Import / restore"), @"comingSoonTapped"),
+            B(L(@"Exportar respaldo", @"Export backup"), @"backup_export"),
+            B(L(@"Importar / restaurar", @"Import / restore"), @"backup_import"),
             T(L(@"Respaldo automático", @"Auto backup"), nil, @"backup_auto", NO),
         ]),
         S(L(@"Almacenamiento", @"Storage"), @[
@@ -194,15 +196,15 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Modo en segundo plano", @"Background mode"), nil, @"background_mode", NO),
             T(L(@"Abrir links en WhatsApp", @"Open links in WhatsApp"), nil, @"open_links", YES),
             T(L(@"Guardar estados borrados", @"Keep deleted status"), nil, @"save_deleted_status", NO),
-            B(L(@"Escribir a número sin guardar", @"Message unsaved number"), @"comingSoonTapped"),
-            B(L(@"Buscar actualización", @"Check for update"), @"comingSoonTapped"),
-            B(L(@"Centro de avisos AZA", @"AZA news center"), @"comingSoonTapped"),
+            B(L(@"Escribir a número sin guardar", @"Message unsaved number"), @"write_unsaved"),
+            B(L(@"Buscar actualización", @"Check for update"), @"auto_update"),
+            B(L(@"Centro de avisos AZA", @"AZA news center"), @"aza_news"),
         ]),
         S(@"AZA", @[
-            B(L(@"Página web", @"Website"), @"comingSoonTapped"),
-            B(L(@"Soporte (@Zfull27)", @"Support (@Zfull27)"), @"comingSoonTapped"),
-            B(L(@"Comprar certificado (@Zfull27)", @"Buy certificate (@Zfull27)"), @"comingSoonTapped"),
-            B(L(@"GitHub", @"GitHub"), @"comingSoonTapped"),
+            B(L(@"Página web", @"Website"), @"openWeb"),
+            B(L(@"Soporte (@Zfull27)", @"Support (@Zfull27)"), @"openSupport"),
+            B(L(@"Comprar certificado (@Zfull27)", @"Buy certificate (@Zfull27)"), @"openCert"),
+            B(@"GitHub", @"openGithub"),
         ]),
     ];
     #undef L
@@ -284,6 +286,8 @@ static NSString *AZAIconFor(NSString *key) {
         #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
         [self performSelector:sel];
         #pragma clang diagnostic pop
+    } else {
+        [self comingSoonTapped];   // aún no conectado
     }
 }
 
