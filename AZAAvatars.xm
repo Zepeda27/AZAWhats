@@ -13,6 +13,10 @@
 // Poné esto en NO cuando ya confirmemos que funciona, para quitar el borde.
 #define AZA_DEBUG_BORDER 1
 
+// Declarar la clase como celda para que el compilador conozca contentView, etc.
+@interface WAChatSessionCell : UITableViewCell
+@end
+
 static BOOL AZASquareOn(void) {
     id v = [[NSUserDefaults standardUserDefaults] objectForKey:@"square_avatars"];
     return (v == nil) ? YES : [v boolValue];
