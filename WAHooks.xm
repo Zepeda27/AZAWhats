@@ -4,17 +4,16 @@
 // =====================================================================
 // AZAWhats — funciones reales conectadas a WhatsApp 26.49.74
 // Cada gancho solo actúa si su interruptor está PRENDIDO en el menú.
-// Apagados por defecto = seguro, no cambia nada hasta que vos lo actives.
+// Apagados por defecto = seguro.
 // =====================================================================
 
 static inline BOOL AZAOn(NSString *k) {
     return [[NSUserDefaults standardUserDefaults] boolForKey:k];
 }
 
-// ---- Ocultar "escribiendo…" / "grabando…" y Visto azul ----
 %hook WAChatManager
 
-// No enviar el estado de "escribiendo/grabando"
+// ---- Ocultar "escribiendo…" / "grabando…" ----
 - (void)changeOutgoingChatState:(NSInteger)state forChatJID:(id)jid {
     if (AZAOn(@"hide_typing")) return;
     %orig;
@@ -24,17 +23,43 @@ static inline BOOL AZAOn(NSString *k) {
     %orig;
 }
 
-// No enviar el visto azul (read receipt)
+// ---- Ocultar visto azul: ruta al abrir el chat (marcar leído) ----
+- (BOOL)markChatSessions:(id)cs read:(BOOL)read sendReadReceipts:(BOOL)send error:(id *)err {
+    if (AZAOn(@"hide_bluetick")) send = NO;
+    return %orig(cs, read, send, err);
+}
+- (BOOL)markChatSessions:(id)cs read:(BOOL)read sendReadReceipts:(BOOL)send peripheralDeviceOrigin:(NSInteger)origin error:(id *)err {
+    if (AZAOn(@"hide_bluetick")) send = NO;
+    return %orig(cs, read, send, origin, err);
+}
+- (BOOL)markChatSessions:(id)cs read:(BOOL)read sendReadReceipts:(BOOL)send isMarkedByUser:(BOOL)user error:(id *)err {
+    if (AZAOn(@"hide_bluetick")) send = NO;
+    return %orig(cs, read, send, user, err);
+}
+- (BOOL)markChatSessions:(id)cs read:(BOOL)read sendReadReceipts:(BOOL)send isMarkedByUser:(BOOL)user peripheralDeviceOrigin:(NSInteger)origin error:(id *)err {
+    if (AZAOn(@"hide_bluetick")) send = NO;
+    return %orig(cs, read, send, user, origin, err);
+}
+- (BOOL)markChatSessions:(id)cs read:(BOOL)read sendReadReceipts:(BOOL)send readSource:(NSInteger)src error:(id *)err {
+    if (AZAOn(@"hide_bluetick")) send = NO;
+    return %orig(cs, read, send, src, err);
+}
+- (BOOL)markChatSessions:(id)cs read:(BOOL)read sendReadReceipts:(BOOL)send readSource:(NSInteger)src peripheralDeviceOrigin:(NSInteger)origin error:(id *)err {
+    if (AZAOn(@"hide_bluetick")) send = NO;
+    return %orig(cs, read, send, src, origin, err);
+}
+
+// ---- Ocultar visto azul: ruta por mensaje ----
 - (void)sendReadReceiptsForMessagesBeforeAndIncludingMessage:(id)msg inChatSession:(id)cs isMarkedByUser:(BOOL)user {
     if (AZAOn(@"hide_bluetick")) return;
     %orig;
 }
-- (void)sendReadReceiptsForMessagesBeforeAndIncludingMessage:(id)msg inChatSession:(id)cs isMarkedByUser:(BOOL)user peripheralDeviceOrigin:(id)origin {
+- (void)sendReadReceiptsForMessagesBeforeAndIncludingMessage:(id)msg inChatSession:(id)cs isMarkedByUser:(BOOL)user peripheralDeviceOrigin:(NSInteger)origin {
     if (AZAOn(@"hide_bluetick")) return;
     %orig;
 }
 
-// Ver estados sin que se note (no mandar el "visto" del estado)
+// ---- Ver estados sin que se note ----
 - (void)markStatusAsSeen:(id)status sendReadReceipts:(BOOL)send skipUpdateChatSession:(BOOL)skip {
     if (AZAOn(@"status_stealth")) send = NO;
     %orig(status, send, skip);
@@ -45,7 +70,11 @@ static inline BOOL AZAOn(NSString *k) {
 // ---- Ocultar "en línea" ----
 %hook XMPPPresenceControllerMain
 - (void)sendPresenceWithNickname:(id)nick deviceAvailable:(BOOL)available {
-    if (AZAOn(@"hide_online")) return;   // no transmitir presencia "disponible"
+    if (AZAOn(@"hide_online")) return;
+    %orig;
+}
+- (void)reallySendPresenceWithNickname:(id)nick presence:(NSInteger)presence {
+    if (AZAOn(@"hide_online")) return;
     %orig;
 }
 %end
@@ -55,5 +84,26 @@ static inline BOOL AZAOn(NSString *k) {
 - (void)sendReadReceiptsForStatuses:(id)statuses {
     if (AZAOn(@"status_stealth")) return;
     %orig;
+}
+%end
+
+// =====================================================================
+// Protección anti-detección (viene activada de fábrica)
+// Evita que WhatsApp "note" el tweak inyectado y el jailbreak/sideload.
+// Baja el riesgo de banner y de baneo, pero NO lo elimina del todo.
+// =====================================================================
+%hook FBAppJobsDylibListener
+// No reportar que se cargó un dylib inyectado (nuestro tweak)
+- (void)dylibAnnouncer:(id)announcer didDetectDylibLoad:(id)load {
+    if (AZAOn(@"antidetect")) return;
+    %orig;
+}
+%end
+
+%hook WASafeModeLogUploaderDependencies
+// Reportar el dispositivo como NO jailbroken
+- (BOOL)isDeviceJailbroken {
+    if (AZAOn(@"antidetect")) return NO;
+    return %orig;
 }
 %end
