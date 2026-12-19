@@ -39,7 +39,7 @@ static void AZASquare(UIView *v) {
     %orig;
     if (!AZASquareOn()) return;
     id pv = nil;
-    @try { pv = [self valueForKey:@"photoView"]; } @catch (__unused NSException *e) { pv = nil; }
+    @try { pv = [(id)self valueForKey:@"photoView"]; } @catch (__unused NSException *e) { pv = nil; }
     AZASquare((UIView *)pv);
 }
 %end
