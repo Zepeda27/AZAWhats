@@ -1,11 +1,17 @@
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
+#import <AVFoundation/AVFoundation.h>
+#import <objc/runtime.h>
 
 // =====================================================================
 // AZAWhats — Descarga de estados
-// Pone un botón "Guardar" en el visor de estados de WhatsApp. Al tocarlo
-// toma el medio del estado que se está viendo (foto o video) y lo guarda
-// en el Carrete. Controlado por la llave "status_download".
+// Botón "Guardar" en el visor de estados. Al tocarlo guarda el medio
+// (foto o video) en el Carrete. Controlado por la llave "status_download".
+//
+// Para encontrar el medio NO adivinamos nombres internos: probamos 3 vías
+//   1) escanear el objeto del estado buscando el archivo real en disco
+//   2) el video que está reproduciendo (AVPlayer en pantalla)
+//   3) la imagen que se está mostrando (UIImageView en pantalla)
 // =====================================================================
 
 static const NSInteger kAZASaveBtnTag = 990055;
@@ -27,7 +33,7 @@ static void AZAToast(UIView *host, NSString *msg) {
         l.numberOfLines = 0;
         l.layer.cornerRadius = 14;
         l.clipsToBounds = YES;
-        CGFloat w = MIN(host.bounds.size.width - 60, 300);
+        CGFloat w = MIN(host.bounds.size.width - 60, 320);
         CGSize sz = [l sizeThatFits:CGSizeMake(w - 28, 400)];
         l.frame = CGRectMake((host.bounds.size.width - (sz.width + 28)) / 2,
                              host.bounds.size.height - 150,
@@ -41,33 +47,95 @@ static void AZAToast(UIView *host, NSString *msg) {
     });
 }
 
-// ---------- Buscar la ruta del medio del estado por KVC ----------
-// Probamos varios caminos conocidos hasta encontrar un archivo real.
-static NSString *AZAMediaPathFrom(id obj) {
-    if (!obj) return nil;
-    NSArray *paths = @[
-        @"message.mediaItem.mediaPath",
-        @"message.mediaItem.fileURL.path",
-        @"message.mediaItem.mediaURL.path",
-        @"mediaItem.mediaPath",
-        @"mediaItem.fileURL.path",
-        @"status.message.mediaItem.mediaPath",
-        @"statusInfo.message.mediaItem.mediaPath",
-        @"mediaPath",
-        @"fileURL.path",
-        @"mediaURL.path",
-    ];
+// ---------- ¿Es una ruta de medio? ----------
+static BOOL AZAIsMediaPath(NSString *p) {
+    if (![p isKindOfClass:[NSString class]] || p.length < 4) return NO;
+    NSString *e = p.pathExtension.lowercaseString;
+    static NSArray *exts = nil;
+    if (!exts) exts = @[@"jpg",@"jpeg",@"png",@"webp",@"mp4",@"mov",@"m4v",@"gif",@"heic"];
+    return [exts containsObject:e];
+}
+
+// ---------- (1) Escanear el grafo del objeto buscando un archivo real ----------
+static NSString *AZAScan(id obj, int depth, NSMutableSet *seen, int *budget) {
+    if (!obj || depth < 0 || *budget <= 0) return nil;
+    (*budget)--;
     NSFileManager *fm = [NSFileManager defaultManager];
-    for (NSString *kp in paths) {
-        @try {
-            id v = [obj valueForKeyPath:kp];
-            NSString *p = nil;
-            if ([v isKindOfClass:[NSString class]]) p = v;
-            else if ([v isKindOfClass:[NSURL class]]) p = [v path];
-            if (p.length && [fm fileExistsAtPath:p]) return p;
-        } @catch (__unused NSException *e) {}
+
+    if ([obj isKindOfClass:[NSString class]]) {
+        if (AZAIsMediaPath(obj) && [fm fileExistsAtPath:obj]) return obj;
+        return nil;
+    }
+    if ([obj isKindOfClass:[NSURL class]]) {
+        NSString *p = [obj path];
+        if (AZAIsMediaPath(p) && [fm fileExistsAtPath:p]) return p;
+        return nil;
+    }
+    // No bajar por objetos de UI / datos pesados.
+    if ([obj isKindOfClass:[UIResponder class]] || [obj isKindOfClass:[CALayer class]] ||
+        [obj isKindOfClass:[NSData class]] || [obj isKindOfClass:[UIImage class]]) return nil;
+
+    NSValue *k = [NSValue valueWithNonretainedObject:obj];
+    if ([seen containsObject:k]) return nil;
+    [seen addObject:k];
+
+    Class c = object_getClass(obj);
+    while (c && c != [NSObject class]) {
+        unsigned int n = 0;
+        objc_property_t *props = class_copyPropertyList(c, &n);
+        for (unsigned int i = 0; i < n && *budget > 0; i++) {
+            NSString *name = [NSString stringWithUTF8String:property_getName(props[i])];
+            id val = nil;
+            @try { val = [obj valueForKey:name]; } @catch (__unused NSException *e) { val = nil; }
+            if (val) {
+                NSString *found = AZAScan(val, depth - 1, seen, budget);
+                if (found) { free(props); return found; }
+            }
+        }
+        free(props);
+        c = class_getSuperclass(c);
     }
     return nil;
+}
+
+// ---------- (2) Buscar un AVPlayer en el árbol de capas ----------
+static AVPlayer *AZAPlayerInLayer(CALayer *layer) {
+    if (!layer) return nil;
+    if ([layer isKindOfClass:[AVPlayerLayer class]]) {
+        AVPlayer *p = ((AVPlayerLayer *)layer).player;
+        if (p) return p;
+    }
+    for (CALayer *s in layer.sublayers) {
+        AVPlayer *p = AZAPlayerInLayer(s);
+        if (p) return p;
+    }
+    return nil;
+}
+
+// ---------- (3) Buscar la imagen de primer plano (no el fondo borroso) ----------
+static void AZACollectImageViews(UIView *v, NSMutableArray *out) {
+    for (UIView *s in v.subviews) {
+        if ([s isKindOfClass:[UIImageView class]] && ((UIImageView *)s).image) [out addObject:s];
+        AZACollectImageViews(s, out);
+    }
+}
+static UIImage *AZAForegroundImage(UIView *root) {
+    NSMutableArray *ivs = [NSMutableArray array];
+    AZACollectImageViews(root, ivs);
+    CGFloat sw = root.bounds.size.width, sh = root.bounds.size.height;
+    UIImageView *best = nil; CGFloat bestArea = 0;
+    // Primero, las que NO ocupan casi toda la pantalla (evita el fondo borroso)
+    for (int pass = 0; pass < 2 && !best; pass++) {
+        for (UIImageView *iv in ivs) {
+            CGSize sz = iv.bounds.size;
+            if (sz.width < 140 || sz.height < 140) continue;
+            BOOL fullscreen = (sz.width >= sw * 0.95 && sz.height >= sh * 0.95);
+            if (pass == 0 && fullscreen) continue;   // 1ª vuelta: saltar fondo
+            CGFloat area = sz.width * sz.height;
+            if (area > bestArea) { bestArea = area; best = iv; }
+        }
+    }
+    return best.image;
 }
 
 @interface WAStatusViewerViewController : UIViewController
@@ -83,8 +151,7 @@ static NSString *AZAMediaPathFrom(id obj) {
 
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
     b.tag = kAZASaveBtnTag;
-    UIImage *ic = [UIImage systemImageNamed:@"arrow.down.circle.fill"];
-    [b setImage:ic forState:UIControlStateNormal];
+    [b setImage:[UIImage systemImageNamed:@"arrow.down.circle.fill"] forState:UIControlStateNormal];
     b.tintColor = [UIColor whiteColor];
     b.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.35];
     b.layer.cornerRadius = 22;
@@ -98,34 +165,57 @@ static NSString *AZAMediaPathFrom(id obj) {
 
 %new
 - (void)azaSaveCurrentStatus {
+    NSFileManager *fm = [NSFileManager defaultManager];
+
+    // (1) Archivo real del estado (mejor calidad: original)
     id item = nil;
     @try { item = [self valueForKey:@"currentStatusItem"]; } @catch (__unused NSException *e) {}
     if (!item) { @try { item = [self valueForKey:@"displayedStatus"]; } @catch (__unused NSException *e) {} }
+    if (item) {
+        int budget = 600;
+        NSString *path = AZAScan(item, 4, [NSMutableSet set], &budget);
+        if (path) {
+            NSString *ext = path.pathExtension.lowercaseString;
+            BOOL vid = [ext isEqualToString:@"mp4"] || [ext isEqualToString:@"mov"] || [ext isEqualToString:@"m4v"];
+            if (vid && UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(path)) {
+                UISaveVideoAtPathToSavedPhotosAlbum(path, nil, nil, NULL);
+                AZAToast(self.view, @"Video guardado en el Carrete ✓");
+                return;
+            } else {
+                UIImage *img = [UIImage imageWithContentsOfFile:path];
+                if (img) {
+                    UIImageWriteToSavedPhotosAlbum(img, nil, nil, NULL);
+                    AZAToast(self.view, @"Foto guardada en el Carrete ✓");
+                    return;
+                }
+            }
+        }
+    }
 
-    NSString *path = AZAMediaPathFrom(item);
-    if (!path) {
-        AZAToast(self.view, @"No se encontró el medio del estado");
+    // (2) Video que está reproduciendo
+    AVPlayer *player = AZAPlayerInLayer(self.view.layer);
+    if (player && player.currentItem) {
+        AVAsset *asset = player.currentItem.asset;
+        if ([asset isKindOfClass:[AVURLAsset class]]) {
+            NSURL *u = ((AVURLAsset *)asset).URL;
+            if (u.isFileURL && [fm fileExistsAtPath:u.path] &&
+                UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(u.path)) {
+                UISaveVideoAtPathToSavedPhotosAlbum(u.path, nil, nil, NULL);
+                AZAToast(self.view, @"Video guardado en el Carrete ✓");
+                return;
+            }
+        }
+    }
+
+    // (3) Imagen que se está mostrando (foto de primer plano)
+    UIImage *fg = AZAForegroundImage(self.view);
+    if (fg) {
+        UIImageWriteToSavedPhotosAlbum(fg, nil, nil, NULL);
+        AZAToast(self.view, @"Foto guardada en el Carrete ✓");
         return;
     }
-    NSString *ext = path.pathExtension.lowercaseString;
-    BOOL isVideo = [ext isEqualToString:@"mp4"] || [ext isEqualToString:@"mov"] || [ext isEqualToString:@"m4v"];
 
-    if (isVideo) {
-        if (UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(path)) {
-            UISaveVideoAtPathToSavedPhotosAlbum(path, nil, nil, NULL);
-            AZAToast(self.view, @"Video guardado en el Carrete ✓");
-        } else {
-            AZAToast(self.view, @"El video no es compatible con el Carrete");
-        }
-    } else {
-        UIImage *img = [UIImage imageWithContentsOfFile:path];
-        if (img) {
-            UIImageWriteToSavedPhotosAlbum(img, nil, nil, NULL);
-            AZAToast(self.view, @"Foto guardada en el Carrete ✓");
-        } else {
-            AZAToast(self.view, @"No se pudo leer la imagen");
-        }
-    }
+    AZAToast(self.view, @"No se encontró el medio del estado");
 }
 
 %end
