@@ -12,7 +12,9 @@
 // Se controla con el interruptor "antidetect" (activado de fábrica).
 // =====================================================================
 
-extern void MSHookFunction(void *symbol, void *hook, void **old);
+// MSHookFunction se resuelve en tiempo de ejecución (CydiaSubstrate inyectado),
+// así no depende de la librería al compilar.
+typedef void (*MSHookFunction_t)(void *symbol, void *hook, void **old);
 
 static inline BOOL ghostOn(void) {
     return [[NSUserDefaults standardUserDefaults] boolForKey:@"antidetect"];
@@ -71,11 +73,14 @@ static void h_jbAlert(id completion) {
 }
 
 %ctor {
-    MSHookFunction((void *)_dyld_image_count,            (void *)h_count,  (void **)&o_count);
-    MSHookFunction((void *)_dyld_get_image_name,         (void *)h_name,   (void **)&o_name);
-    MSHookFunction((void *)_dyld_get_image_header,       (void *)h_header, (void **)&o_header);
-    MSHookFunction((void *)_dyld_get_image_vmaddr_slide, (void *)h_slide,  (void **)&o_slide);
+    MSHookFunction_t Hook = (MSHookFunction_t)dlsym(RTLD_DEFAULT, "MSHookFunction");
+    if (!Hook) return;   // sin CydiaSubstrate no hay nada que hacer
+
+    Hook((void *)_dyld_image_count,            (void *)h_count,  (void **)&o_count);
+    Hook((void *)_dyld_get_image_name,         (void *)h_name,   (void **)&o_name);
+    Hook((void *)_dyld_get_image_header,       (void *)h_header, (void **)&o_header);
+    Hook((void *)_dyld_get_image_vmaddr_slide, (void *)h_slide,  (void **)&o_slide);
 
     void *jb = dlsym(RTLD_DEFAULT, "WAPresentJailbrokenDeviceNotSupportedAlertViewIfNeededWithCompletion");
-    if (jb) MSHookFunction(jb, (void *)h_jbAlert, (void **)&o_jbAlert);
+    if (jb) Hook(jb, (void *)h_jbAlert, (void **)&o_jbAlert);
 }
