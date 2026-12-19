@@ -25,7 +25,15 @@ static void AZAToast(UIView *host, NSString *msg) {
     if (!host) return;
     dispatch_async(dispatch_get_main_queue(), ^{
         UILabel *l = [[UILabel alloc] init];
-        l.text = msg;
+        // Pintar la palomita ✓ de verde como distintivo de éxito.
+        NSMutableAttributedString *att =
+            [[NSMutableAttributedString alloc] initWithString:msg];
+        NSRange r = [msg rangeOfString:@"✓"];
+        if (r.location != NSNotFound) {
+            [att addAttribute:NSForegroundColorAttributeName
+                        value:[UIColor systemGreenColor] range:r];
+        }
+        l.attributedText = att;
         l.textColor = [UIColor whiteColor];
         l.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.82];
         l.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
