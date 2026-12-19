@@ -2,23 +2,21 @@
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
 #import <string.h>
-#import <dlfcn.h>
+#import "fishhook.h"
 
 // =====================================================================
-// AZAWhats — "Modo Fantasma" de dylibs (igual que Watusi)
-// Esconde las librerías del tweak y del motor (CydiaSubstrate) de la
-// lista de imágenes cargadas, para que WhatsApp no detecte el tweak.
-// Además neutraliza el alert de "dispositivo jailbroken no soportado".
-// Se controla con el interruptor "antidetect" (activado de fábrica).
+// AZAWhats — "Modo Fantasma" de dylibs (misma técnica que Watusi)
+// Usa fishhook (_fr_rebind_symbols) para reescribir las referencias a
+// _dyld_image_count / _dyld_get_image_name / etc. en TODAS las imágenes,
+// escondiendo las librerías del tweak y del motor (CydiaSubstrate) de la
+// enumeración de imágenes. Así WhatsApp no detecta el tweak.
+// Controlado por el interruptor "antidetect" (activado de fábrica).
+// Se aplica al iniciar la app (si lo cambiás, reiniciá WhatsApp).
 // =====================================================================
 
-// MSHookFunction se resuelve en tiempo de ejecución (CydiaSubstrate inyectado),
-// así no depende de la librería al compilar.
-typedef void (*MSHookFunction_t)(void *symbol, void *hook, void **old);
-
-static inline BOOL ghostOn(void) {
-    return [[NSUserDefaults standardUserDefaults] boolForKey:@"antidetect"];
-}
+// Flag cacheado una sola vez al arranque (NO leer NSUserDefaults en el
+// camino caliente de dyld: se llama muy temprano y muy seguido).
+static BOOL gGhost = YES;
 
 // ¿Esta imagen es de un tweak y hay que esconderla?
 static BOOL AZAHidden(const char *n) {
@@ -32,15 +30,15 @@ static BOOL AZAHidden(const char *n) {
     return NO;
 }
 
-// ---- originales guardados ----
-static uint32_t (*o_count)(void);
-static const char * (*o_name)(uint32_t);
-static const struct mach_header * (*o_header)(uint32_t);
-static intptr_t (*o_slide)(uint32_t);
-static void (*o_jbAlert)(id);
+// ---- originales guardados (los rellena fishhook) ----
+static uint32_t (*o_count)(void) = NULL;
+static const char * (*o_name)(uint32_t) = NULL;
+static const struct mach_header * (*o_header)(uint32_t) = NULL;
+static intptr_t (*o_slide)(uint32_t) = NULL;
 
 // índice visible -> índice real (saltando las imágenes escondidas)
 static uint32_t AZARealIndex(uint32_t vis) {
+    if (!o_count || !o_name) return vis;
     uint32_t total = o_count(), seen = 0;
     for (uint32_t i = 0; i < total; i++) {
         if (AZAHidden(o_name(i))) continue;
@@ -51,36 +49,35 @@ static uint32_t AZARealIndex(uint32_t vis) {
 }
 
 static uint32_t h_count(void) {
-    if (!ghostOn()) return o_count();
+    if (!o_count) return 0;
+    if (!gGhost) return o_count();
     uint32_t total = o_count(), hid = 0;
     for (uint32_t i = 0; i < total; i++) if (AZAHidden(o_name(i))) hid++;
     return total - hid;
 }
 static const char * h_name(uint32_t i) {
-    return ghostOn() ? o_name(AZARealIndex(i)) : o_name(i);
+    if (!o_name) return NULL;
+    return gGhost ? o_name(AZARealIndex(i)) : o_name(i);
 }
 static const struct mach_header * h_header(uint32_t i) {
-    return ghostOn() ? o_header(AZARealIndex(i)) : o_header(i);
+    if (!o_header) return NULL;
+    return gGhost ? o_header(AZARealIndex(i)) : o_header(i);
 }
 static intptr_t h_slide(uint32_t i) {
-    return ghostOn() ? o_slide(AZARealIndex(i)) : o_slide(i);
-}
-
-// Alert "dispositivo jailbroken no soportado": no mostrarlo
-static void h_jbAlert(id completion) {
-    if (ghostOn()) return;
-    if (o_jbAlert) o_jbAlert(completion);
+    if (!o_slide) return 0;
+    return gGhost ? o_slide(AZARealIndex(i)) : o_slide(i);
 }
 
 %ctor {
-    MSHookFunction_t Hook = (MSHookFunction_t)dlsym(RTLD_DEFAULT, "MSHookFunction");
-    if (!Hook) return;   // sin CydiaSubstrate no hay nada que hacer
+    // Leer el flag una vez (default ON si la clave no existe todavía).
+    id v = [[NSUserDefaults standardUserDefaults] objectForKey:@"antidetect"];
+    gGhost = (v == nil) ? YES : [v boolValue];
 
-    Hook((void *)_dyld_image_count,            (void *)h_count,  (void **)&o_count);
-    Hook((void *)_dyld_get_image_name,         (void *)h_name,   (void **)&o_name);
-    Hook((void *)_dyld_get_image_header,       (void *)h_header, (void **)&o_header);
-    Hook((void *)_dyld_get_image_vmaddr_slide, (void *)h_slide,  (void **)&o_slide);
-
-    void *jb = dlsym(RTLD_DEFAULT, "WAPresentJailbrokenDeviceNotSupportedAlertViewIfNeededWithCompletion");
-    if (jb) Hook(jb, (void *)h_jbAlert, (void **)&o_jbAlert);
+    struct rebinding r[4] = {
+        { "_dyld_image_count",            (void *)h_count,  (void **)&o_count  },
+        { "_dyld_get_image_name",         (void *)h_name,   (void **)&o_name   },
+        { "_dyld_get_image_header",       (void *)h_header, (void **)&o_header },
+        { "_dyld_get_image_vmaddr_slide", (void *)h_slide,  (void **)&o_slide  },
+    };
+    rebind_symbols(r, 4);
 }
