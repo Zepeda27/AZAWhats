@@ -6,8 +6,9 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = AZAWhats
 
-AZAWhats_FILES = Tweak.x WAHooks.xm AZALicense.m AZATheme.m AZASettingsController.m
+AZAWhats_FILES = Tweak.x WAHooks.xm AZAGhost.xm AZALicense.m AZATheme.m AZASettingsController.m
 AZAWhats_CFLAGS = -fobjc-arc
 AZAWhats_FRAMEWORKS = UIKit Foundation CoreGraphics
+AZAWhats_LIBRARIES = substrate
 
 include $(THEOS)/makefiles/tweak.mk
