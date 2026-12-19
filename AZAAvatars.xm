@@ -3,43 +3,56 @@
 
 // =====================================================================
 // AZAWhats — Fotos de chats cuadraditas
-// Engancha la celda real WAChatSessionCell y su photoView, y reaplica
-// el redondeo cuadrado en cada layout (gana sobre el círculo de WA).
+// Engancha WAChatSessionCell y cuadra su photoView (UIImageView) en cada
+// layout. Quita la máscara circular (si la hay) y aplica esquinas
+// redondeadas. Borde rosado TEMPORAL = diagnóstico para confirmar que
+// agarramos la vista correcta.
 // Controlado por la llave "square_avatars" (ON de fábrica).
 // =====================================================================
+
+// Poné esto en NO cuando ya confirmemos que funciona, para quitar el borde.
+#define AZA_DEBUG_BORDER 1
 
 static BOOL AZASquareOn(void) {
     id v = [[NSUserDefaults standardUserDefaults] objectForKey:@"square_avatars"];
     return (v == nil) ? YES : [v boolValue];
 }
 
-static void AZASquare(UIView *v) {
+static void AZASquareOne(UIView *v) {
     if (![v isKindOfClass:[UIView class]]) return;
     CGFloat w = v.bounds.size.width;
     if (w < 12) return;
-    v.layer.cornerRadius = w * 0.22;
+    v.layer.mask = nil;                      // quitar máscara circular si existe
+    v.layer.cornerRadius = w * 0.22;         // cuadrado redondeado
     v.layer.masksToBounds = YES;
     v.clipsToBounds = YES;
-    // Por si el círculo está aplicado en una image view interior.
-    for (UIView *s in v.subviews) {
-        if ([s isKindOfClass:[UIImageView class]]) {
-            CGFloat sw = s.bounds.size.width;
-            CGFloat sh = s.bounds.size.height;
-            CGFloat diff = sw > sh ? sw - sh : sh - sw;
-            if (sw >= 12 && diff < 6) {
-                s.layer.cornerRadius = sw * 0.22;
-                s.layer.masksToBounds = YES;
-            }
-        }
-    }
+#if AZA_DEBUG_BORDER
+    v.layer.borderWidth = 2.0;
+    v.layer.borderColor = [UIColor systemPinkColor].CGColor;
+#endif
 }
 
 %hook WAChatSessionCell
 - (void)layoutSubviews {
     %orig;
     if (!AZASquareOn()) return;
+
+    // 1) La photoView oficial de la celda.
     id pv = nil;
     @try { pv = [(id)self valueForKey:@"photoView"]; } @catch (__unused NSException *e) { pv = nil; }
-    AZASquare((UIView *)pv);
+    if ([pv isKindOfClass:[UIView class]]) AZASquareOne((UIView *)pv);
+
+    // 2) Respaldo: cualquier UIImageView cuadrada de tamaño de avatar en la celda.
+    UIView *content = self.contentView ?: self;
+    NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:content];
+    while (stack.count) {
+        UIView *x = stack.lastObject; [stack removeLastObject];
+        if ([x isKindOfClass:[UIImageView class]]) {
+            CGFloat w = x.bounds.size.width, h = x.bounds.size.height;
+            CGFloat diff = w > h ? w - h : h - w;
+            if (w >= 30 && w <= 90 && diff < 6) AZASquareOne(x);
+        }
+        for (UIView *sub in x.subviews) [stack addObject:sub];
+    }
 }
 %end
