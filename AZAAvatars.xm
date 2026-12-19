@@ -5,7 +5,9 @@
 // AZAWhats — Fotos de chats cuadraditas
 // Hace que las fotos de perfil en la lista de chats se vean como
 // cuadrados con esquinas redondeadas (estilo Messenger) en vez de
-// círculos. Controlado por la llave "square_avatars" (ON de fábrica).
+// círculos. Se engancha a la celda real WAChatSessionCell y a su
+// photoView, reaplicando en cada layout (gana sobre el redondeo de WA).
+// Controlado por la llave "square_avatars" (ON de fábrica).
 // =====================================================================
 
 static BOOL AZASquareOn(void) {
@@ -13,15 +15,37 @@ static BOOL AZASquareOn(void) {
     return (v == nil) ? YES : [v boolValue];  // encendido por defecto
 }
 
-// Busca la foto de perfil (la UIImageView cuadrada más grande de la celda)
-static UIImageView *AZAAvatarIn(UIView *root) {
+static void AZASquareView(UIView *v) {
+    if (!v) return;
+    CGFloat w = v.bounds.size.width;
+    if (w < 12) return;
+    v.layer.cornerRadius = w * 0.22;
+    v.layer.masksToBounds = YES;
+    // También cuadrar las image views cuadradas dentro (algunas versiones
+    // redondean la imagen interior en vez del contenedor).
+    for (UIView *s in v.subviews) {
+        if ([s isKindOfClass:[UIImageView class]]) {
+            CGFloat sw = s.bounds.size.width;
+            if (sw >= 12 && fabs(sw - s.bounds.size.height) < 6) {
+                s.layer.cornerRadius = sw * 0.22;
+                s.layer.masksToBounds = YES;
+            }
+        }
+    }
+}
+
+static void AZASquareCell(UIView *cell) {
+    UIView *pv = nil;
+    @try { pv = [cell valueForKey:@"photoView"]; } @catch (__unused NSException *e) {}
+    if ([pv isKindOfClass:[UIView class]]) { AZASquareView(pv); return; }
+    // Respaldo: buscar la UIImageView de avatar en la celda.
+    UIView *content = [cell respondsToSelector:@selector(contentView)] ? [(id)cell contentView] : cell;
     UIImageView *best = nil; CGFloat bestArea = 0;
-    NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:root];
+    NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:content ?: cell];
     while (stack.count) {
         UIView *v = stack.lastObject; [stack removeLastObject];
         if ([v isKindOfClass:[UIImageView class]]) {
             CGSize s = v.bounds.size;
-            // Cuadrada-ish y de tamaño de avatar (no iconitos chicos)
             if (s.width >= 30 && s.width <= 90 && fabs(s.width - s.height) < 6) {
                 CGFloat area = s.width * s.height;
                 if (area > bestArea) { bestArea = area; best = (UIImageView *)v; }
@@ -29,38 +53,21 @@ static UIImageView *AZAAvatarIn(UIView *root) {
         }
         for (UIView *sub in v.subviews) [stack addObject:sub];
     }
-    return best;
+    if (best) AZASquareView(best);
 }
 
-static void AZAMakeSquare(UIView *cell) {
-    UIView *content = cell;
-    if ([cell respondsToSelector:@selector(contentView)]) {
-        UIView *cv = [(id)cell contentView];
-        if (cv) content = cv;
-    }
-    UIImageView *av = AZAAvatarIn(content);
-    if (!av) return;
-    av.layer.cornerRadius = av.bounds.size.width * 0.22;  // cuadrado redondeado
-    av.layer.masksToBounds = YES;
-    av.clipsToBounds = YES;
-    // Si el padre recorta en círculo, también lo ajustamos.
-    UIView *sup = av.superview;
-    if (sup && fabs(sup.bounds.size.width - av.bounds.size.width) < 8 &&
-        sup.layer.cornerRadius > av.bounds.size.width * 0.4) {
-        sup.layer.cornerRadius = av.bounds.size.width * 0.22;
-    }
-}
-
-%hook WAChatListViewController
-
-- (void)configureCell:(id)cell forChatSession:(id)cs {
+%hook WAChatSessionCell
+- (void)layoutSubviews {
     %orig;
     if (!AZASquareOn()) return;
-    if (![cell isKindOfClass:[UIView class]]) return;
-    UIView *c = (UIView *)cell;
-    AZAMakeSquare(c);
-    // Reaplicar después de que WhatsApp termine su layout (gana nuestro radio).
-    dispatch_async(dispatch_get_main_queue(), ^{ AZAMakeSquare(c); });
+    AZASquareCell(self);
 }
+%end
 
+%hook WACommunityChatSessionCell
+- (void)layoutSubviews {
+    %orig;
+    if (!AZASquareOn()) return;
+    AZASquareCell(self);
+}
 %end
