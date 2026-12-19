@@ -2,18 +2,17 @@
 #import <Foundation/Foundation.h>
 
 // =====================================================================
-// AZAWhats — Fotos de chats cuadraditas
-// Engancha WAChatSessionCell y cuadra su photoView (UIImageView) en cada
-// layout. Quita la máscara circular (si la hay) y aplica esquinas
-// redondeadas. Borde rosado TEMPORAL = diagnóstico para confirmar que
-// agarramos la vista correcta.
-// Controlado por la llave "square_avatars" (ON de fábrica).
+// AZAWhats — Fotos de chats cuadraditas (versión fija, sin parpadeo)
+// Cuadra en VARIOS momentos para ganarle al re-redondeo async de WA:
+//   - layoutSubviews
+//   - layOutSubgroupStatusRingBadgeForPhotoFrame: (cuando coloca el aro)
+// Cuadra: imageViewContactPicture (avatar real), su contenedor, la
+// photoView, el avatar por defecto y el aro de estado.
+// Llave "square_avatars" (ON de fábrica).
 // =====================================================================
 
-// Poné esto en NO cuando ya confirmemos que funciona, para quitar el borde.
-#define AZA_DEBUG_BORDER 1
+#define AZA_DEBUG_BORDER 0
 
-// Declarar la clase como celda para que el compilador conozca contentView, etc.
 @interface WAChatSessionCell : UITableViewCell
 @end
 
@@ -22,12 +21,12 @@ static BOOL AZASquareOn(void) {
     return (v == nil) ? YES : [v boolValue];
 }
 
-static void AZASquareOne(UIView *v) {
+static void AZASquareView(UIView *v) {
     if (![v isKindOfClass:[UIView class]]) return;
     CGFloat w = v.bounds.size.width;
     if (w < 12) return;
-    v.layer.mask = nil;                      // quitar máscara circular si existe
-    v.layer.cornerRadius = w * 0.22;         // cuadrado redondeado
+    v.layer.mask = nil;
+    v.layer.cornerRadius = w * 0.22;
     v.layer.masksToBounds = YES;
     v.clipsToBounds = YES;
 #if AZA_DEBUG_BORDER
@@ -36,27 +35,49 @@ static void AZASquareOne(UIView *v) {
 #endif
 }
 
-%hook WAChatSessionCell
-- (void)layoutSubviews {
-    %orig;
+static BOOL AZALooksCircular(UIView *v) {
+    CGFloat w = v.bounds.size.width, h = v.bounds.size.height;
+    CGFloat diff = w > h ? w - h : h - w;
+    if (w < 24 || w > 110 || diff > 6) return NO;
+    if ([v isKindOfClass:[UIImageView class]]) return YES;
+    CALayer *l = v.layer;
+    if (l.mask != nil) return YES;
+    if (l.cornerRadius >= w * 0.4) return YES;
+    if (l.borderWidth > 0) return YES;
+    return NO;
+}
+
+static void AZASquareAll(UITableViewCell *cell) {
     if (!AZASquareOn()) return;
 
-    // 1) La photoView oficial de la celda.
-    id pv = nil;
-    @try { pv = [(id)self valueForKey:@"photoView"]; } @catch (__unused NSException *e) { pv = nil; }
-    if ([pv isKindOfClass:[UIView class]]) AZASquareOne((UIView *)pv);
+    // Vistas conocidas por nombre (las más confiables).
+    for (NSString *key in @[@"imageViewContactPicture", @"photoView", @"imageViewContainer"]) {
+        id v = nil;
+        @try { v = [(id)cell valueForKey:key]; } @catch (__unused NSException *e) { v = nil; }
+        if ([v isKindOfClass:[UIView class]]) AZASquareView((UIView *)v);
+    }
 
-    // 2) Respaldo: cualquier UIImageView cuadrada de tamaño de avatar en la celda.
-    UIView *content = self.contentView ?: self;
+    // Barrido: avatar por defecto + aro de estado + cualquier círculo avatar.
+    UIView *content = cell.contentView ?: cell;
     NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:content];
     while (stack.count) {
         UIView *x = stack.lastObject; [stack removeLastObject];
-        if ([x isKindOfClass:[UIImageView class]]) {
-            CGFloat w = x.bounds.size.width, h = x.bounds.size.height;
-            CGFloat diff = w > h ? w - h : h - w;
-            if (w >= 30 && w <= 90 && diff < 6) AZASquareOne(x);
-        }
+        if (AZALooksCircular(x)) AZASquareView(x);
         for (UIView *sub in x.subviews) [stack addObject:sub];
     }
 }
+
+%hook WAChatSessionCell
+
+- (void)layoutSubviews {
+    %orig;
+    AZASquareAll(self);
+}
+
+// Se llama cuando WhatsApp coloca la foto + el aro de estado.
+- (void)layOutSubgroupStatusRingBadgeForPhotoFrame:(CGRect)frame isRightToLeft:(BOOL)rtl {
+    %orig;
+    AZASquareAll(self);
+}
+
 %end

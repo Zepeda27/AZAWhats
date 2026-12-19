@@ -28,7 +28,8 @@ static void AZASwizzleReturnYES(Class c, SEL sel) {
     Method m = class_getInstanceMethod(c, sel);
     if (!m) return;
     const char *enc = method_getTypeEncoding(m);
-    if (!enc || enc[0] != 'B') return;   // solo métodos que devuelven BOOL
+    // Aceptar bool (B), signed char/BOOL (c) y unsigned char (C).
+    if (!enc || (enc[0] != 'B' && enc[0] != 'c' && enc[0] != 'C')) return;
     IMP origImp = method_getImplementation(m);
     IMP newImp = imp_implementationWithBlock(^BOOL(id selfRef) {
         if (AZATrayOn()) return YES;
@@ -46,15 +47,10 @@ static void AZASwizzleReturnYES(Class c, SEL sel) {
     if (!all) return;
     for (unsigned int i = 0; i < n; i++) {
         Class c = all[i];
-        const char *nm = class_getName(c);
-        if (!nm) continue;
-        // Solo tocar clases de WhatsApp relacionadas a "StatusInChats"
-        if (!strstr(nm, "StatusInChats") && !strstr(nm, "ChatListStatus")) continue;
-
-        // métodos de instancia
+        // Revisar TODAS las clases: el método tiene un nombre muy específico,
+        // así que no hay riesgo de tocar otra cosa.
         AZASwizzleReturnYES(c, _selEnabled);
         AZASwizzleReturnYES(c, _selCache);
-        // métodos de clase (en la metaclase)
         Class meta = object_getClass((id)c);
         AZASwizzleReturnYES(meta, _selEnabled);
         AZASwizzleReturnYES(meta, _selCache);
