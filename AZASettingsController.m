@@ -1,5 +1,6 @@
 #import "AZASettingsController.h"
 #import "AZATheme.h"
+#import "AZAIcons.h"
 
 // Tipos de fila
 typedef NS_ENUM(NSInteger, AZARowType) {
@@ -313,6 +314,16 @@ static NSString *AZAIconFor(NSString *key) {
         [fm removeItemAtPath:[tmp stringByAppendingPathComponent:f] error:nil];
     }
     [self alert:[AZATheme t:@"Caché borrada" en:@"Cache cleared"] message:nil];
+}
+
+- (void)app_icon {
+    AZAIconPickerController *vc = [AZAIconPickerController new];
+    if (self.navigationController) {
+        [self.navigationController pushViewController:vc animated:YES];
+    } else {
+        UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
+        [self presentViewController:nav animated:YES completion:nil];
+    }
 }
 
 - (void)comingSoonTapped {
