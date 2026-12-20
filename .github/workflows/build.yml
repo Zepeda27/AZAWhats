@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # 'secrets' no se puede usar en 'if:', así que lo pasamos a una variable del job
-      HAS_SIGN: ${{ secrets.SIGN_P12 != '' && secrets.WA_IPA_URL != '' }}
+      HAS_SIGN: ${{ secrets.SIGN_P12 != '' }}
     steps:
       - name: Clonar repo
         uses: actions/checkout@v4
@@ -44,6 +44,8 @@ jobs:
           P12_PASS:  ${{ secrets.SIGN_P12_PASSWORD }}
           PROV_B64:  ${{ secrets.SIGN_PROFILE }}
           WA_IPA_URL: ${{ secrets.WA_IPA_URL }}
+          GH_TOKEN:  ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
           RUN: ${{ github.run_number }}
         run: |
           set -e
@@ -54,8 +56,15 @@ jobs:
           echo "$P12_B64"  | base64 -d > cert.p12
           echo "$PROV_B64" | base64 -d > prov.mobileprovision
 
-          # Descargar el WhatsApp base (tu .ipa descifrado)
-          curl -L "$WA_IPA_URL" -o WhatsApp.ipa
+          # Conseguir el WhatsApp base (tu .ipa descifrado):
+          #  - si pusiste el secreto WA_IPA_URL, lo baja de ahí
+          #  - si no, lo saca del release con tag 'base' de tu propio repo
+          if [ -n "$WA_IPA_URL" ]; then
+            curl -L "$WA_IPA_URL" -o WhatsApp.ipa
+          else
+            gh release download base --repo "$REPO" --pattern '*.ipa' --output WhatsApp.ipa --clobber
+          fi
+          ls -lh WhatsApp.ipa
 
           # 1) Inyectar AZAWhats en el WhatsApp principal
           # (cyan agrega el soporte de hooks -ElleKit- automáticamente)
