@@ -6,3 +6,7 @@
 
 @interface AZATextSizeController : UITableViewController
 @end
+
+// Mientras el menú de AZA esté abierto, no aplicar fuente/tamaño custom
+// (para que el propio menú se vea parejo). Es un contador (soporta anidado).
+void AZAFontsSetMenuOpen(BOOL open);

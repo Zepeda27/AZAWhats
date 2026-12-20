@@ -1,5 +1,6 @@
 #import "AZAIcons.h"
 #import "AZATheme.h"
+#import "AZAFonts.h"
 
 // =====================================================================
 // AZAWhats — Cambiar el ícono de la app
@@ -29,6 +30,8 @@
 }
 
 - (void)azaClose { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; AZAFontsSetMenuOpen(YES); }
+- (void)viewWillDisappear:(BOOL)a { [super viewWillDisappear:a]; AZAFontsSetMenuOpen(NO); }
 
 // Carga la imagen de vista previa desde el bundle.
 - (UIImage *)previewFor:(id)item {

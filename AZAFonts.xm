@@ -22,7 +22,10 @@ static void AZAFontsReload(void) {
     gFamily = (f.length && ![f isEqualToString:@"system"]) ? [f copy] : nil;
 }
 
-static BOOL AZAFontsActive(void) { return (gFamily != nil) || (gScale != 1.0); }
+static int gMenuDepth = 0;   // >0 = menú AZA abierto → no tocar fuentes
+void AZAFontsSetMenuOpen(BOOL open) { if (open) gMenuDepth++; else if (gMenuDepth > 0) gMenuDepth--; }
+
+static BOOL AZAFontsActive(void) { return gMenuDepth == 0 && ((gFamily != nil) || (gScale != 1.0)); }
 
 // Construye la fuente personalizada (no llama a systemFont → sin recursión).
 static UIFont *AZAMakeFont(NSString *family, CGFloat size, BOOL bold) {
@@ -137,6 +140,8 @@ NSArray<NSString *> *AZAFontFamilies(void) {
                                                           target:self action:@selector(azaClose)];
 }
 - (void)azaClose { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; AZAFontsSetMenuOpen(YES); }
+- (void)viewWillDisappear:(BOOL)a { [super viewWillDisappear:a]; AZAFontsSetMenuOpen(NO); }
 
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return _fams.count; }
 
@@ -191,6 +196,8 @@ NSArray<NSString *> *AZAFontFamilies(void) {
                                                           target:self action:@selector(azaClose)];
 }
 - (void)azaClose { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; AZAFontsSetMenuOpen(YES); }
+- (void)viewWillDisappear:(BOOL)a { [super viewWillDisappear:a]; AZAFontsSetMenuOpen(NO); }
 
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return _scales.count; }
 

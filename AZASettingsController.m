@@ -222,6 +222,16 @@ static NSString *AZAIconFor(NSString *key) {
     self.tableView.tableHeaderView = [self makeHeader];
 }
 
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    AZAFontsSetMenuOpen(YES);     // el menú se ve parejo, sin el tamaño custom
+    [self.tableView reloadData];
+}
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    AZAFontsSetMenuOpen(NO);
+}
+
 - (UIView *)makeHeader {
     UIView *h = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 120)];
     UILabel *aw = [[UILabel alloc] initWithFrame:CGRectMake(0, 24, h.bounds.size.width, 52)];

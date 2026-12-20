@@ -1,5 +1,6 @@
 #import "AZAColors.h"
 #import "AZATheme.h"
+#import "AZAFonts.h"
 
 // =====================================================================
 // AZAWhats — Temas y colores (color de acento)
@@ -162,6 +163,8 @@ static UIImage *AZASwatch(UIColor *c) {
                                                           target:self action:@selector(azaClose)];
 }
 - (void)azaClose { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; AZAFontsSetMenuOpen(YES); }
+- (void)viewWillDisappear:(BOOL)a { [super viewWillDisappear:a]; AZAFontsSetMenuOpen(NO); }
 
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return _colors.count; }
 
