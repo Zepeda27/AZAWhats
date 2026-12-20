@@ -14,7 +14,7 @@
 // Llave "square_avatars" (ON de fábrica).
 // =====================================================================
 
-#define AZA_DEBUG_BORDER 1      // <-- diagnóstico: 1 = con borde rosado
+#define AZA_DEBUG_BORDER 0      // <-- diagnóstico: 1 = con borde rosado
 #define AZA_UNSEEN_STATE 2
 
 static char kAZALayerMark;      // marca en la CAPA (layer) de la foto
