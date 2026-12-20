@@ -275,7 +275,7 @@ static NSString *AZAIconFor(NSString *key) {
 
     NSString *sym = AZAIconFor(row.key);
     if (sym) {
-        UIImageConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
         cell.imageView.image = [UIImage systemImageNamed:sym withConfiguration:cfg];
         cell.imageView.tintColor = [AZATheme gold];
         cell.imageView.preferredSymbolConfiguration = cfg;
