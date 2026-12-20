@@ -33,12 +33,22 @@ static void AZAAccentReload(void) {
 }
 
 // ¿Este color es el verde/teal de acento de WhatsApp?
+// Lee los componentes por CGColor (más robusto que getRed: con colores
+// modernos P3 / dinámicos, que a veces hacían fallar la lectura).
 static BOOL AZAIsAccentGreen(UIColor *c) {
     if (!c) return NO;
-    CGFloat r = 0, g = 0, b = 0, a = 0;
-    if (![c getRed:&r green:&g blue:&b alpha:&a]) return NO;
+    CGColorRef cg = c.CGColor;
+    if (!cg) return NO;
+    size_t n = CGColorGetNumberOfComponents(cg);
+    const CGFloat *comp = CGColorGetComponents(cg);
+    if (!comp) return NO;
+    CGFloat r, g, b, a = 1.0;
+    if (n >= 4) { r = comp[0]; g = comp[1]; b = comp[2]; a = comp[3]; }
+    else if (n == 2) { r = g = b = comp[0]; a = comp[1]; }   // escala de grises
+    else return NO;
     if (a < 0.30) return NO;
-    return (g > 0.45 && g >= r * 1.15 && g >= b * 0.9 && r < 0.75);
+    // verde/teal dominante (tolerante a P3)
+    return (g > 0.42 && g >= r * 1.12 && g >= b * 0.85 && r < 0.78);
 }
 
 static void AZAApplyToAllWindows(void) {
