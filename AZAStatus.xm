@@ -156,6 +156,9 @@ static UIImage *AZAForegroundImage(UIView *root) {
 - (void)azaAutoKeep;
 @end
 
+@interface WAViewOnceMessageViewController : UIViewController
+@end
+
 %hook WAStatusViewerViewController
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -284,4 +287,29 @@ static UIImage *AZAForegroundImage(UIView *root) {
     [self azaAutoKeep];
 }
 
+%end
+
+// --- Auto-guardar "ver una vez" al abrirlo (así te queda copia en Fotos) ---
+%hook WAViewOnceMessageViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    if (![[NSUserDefaults standardUserDefaults] boolForKey:@"view_once"]) return;
+    NSFileManager *fm = [NSFileManager defaultManager];
+    // Video en reproducción
+    AVPlayer *player = AZAPlayerInLayer(self.view.layer);
+    if (player && player.currentItem && [player.currentItem.asset isKindOfClass:[AVURLAsset class]]) {
+        NSURL *u = ((AVURLAsset *)player.currentItem.asset).URL;
+        if (u.isFileURL && [fm fileExistsAtPath:u.path] &&
+            UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(u.path)) {
+            UISaveVideoAtPathToSavedPhotosAlbum(u.path, nil, nil, NULL);
+            return;
+        }
+    }
+    // Imagen en pantalla (tras un pequeño retraso para que cargue)
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        UIImage *fg = AZAForegroundImage(self.view);
+        if (fg) UIImageWriteToSavedPhotosAlbum(fg, nil, nil, NULL);
+    });
+}
 %end

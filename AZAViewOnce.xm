@@ -14,6 +14,8 @@ static BOOL AZAVO(void) { return [[NSUserDefaults standardUserDefaults] boolForK
 @end
 @interface WAMessageContainerModel : NSObject
 @end
+@interface XMPPConnectionMain : NSObject
+@end
 
 %hook WAMessageAttachments
 - (BOOL)isViewOnce {
@@ -32,5 +34,15 @@ static BOOL AZAVO(void) { return [[NSUserDefaults standardUserDefaults] boolForK
 - (BOOL)isViewOnceMessage {
     if (AZAVO()) return NO;
     return %orig;
+}
+%end
+
+// Evitar enviar el recibo de "reproducido/abierto" (técnica de Watusi:
+// DISABLE_MARK_VIEW_ONCE_MEDIA_OPENED). Ojo: también afecta el aviso de
+// notas de voz reproducidas mientras esté prendido.
+%hook XMPPConnectionMain
+- (void)sendPlayedReceiptsForMessages:(id)messages {
+    if (AZAVO()) return;
+    %orig;
 }
 %end
