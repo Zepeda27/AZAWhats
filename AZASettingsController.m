@@ -220,6 +220,11 @@ static NSString *AZAIconFor(NSString *key) {
     self.title = @"AZAWhats";
     [self buildModel];
     self.tableView.tableHeaderView = [self makeHeader];
+    self.tableView.rowHeight = UITableViewAutomaticDimension;
+    self.tableView.estimatedRowHeight = 50;
+    self.tableView.separatorInset = UIEdgeInsetsMake(0, 56, 0, 0);
+    self.tableView.sectionHeaderHeight = UITableViewAutomaticDimension;
+    self.tableView.estimatedSectionHeaderHeight = 32;
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -261,14 +266,19 @@ static NSString *AZAIconFor(NSString *key) {
 
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     cell.textLabel.text = row.title;
+    cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
+    cell.textLabel.numberOfLines = 1;
     cell.detailTextLabel.text = row.subtitle;
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
+    cell.detailTextLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
     NSString *sym = AZAIconFor(row.key);
     if (sym) {
-        cell.imageView.image = [UIImage systemImageNamed:sym];
-        cell.imageView.tintColor = [UIColor labelColor];
+        UIImageConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
+        cell.imageView.image = [UIImage systemImageNamed:sym withConfiguration:cfg];
+        cell.imageView.tintColor = [AZATheme gold];
+        cell.imageView.preferredSymbolConfiguration = cfg;
     }
 
     if (row.type == AZARowToggle) {
