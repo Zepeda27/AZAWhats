@@ -20,6 +20,11 @@ static BOOL AZAVO(void) { return [[NSUserDefaults standardUserDefaults] boolForK
     if (AZAVO()) return NO;
     return %orig;
 }
+// Quitar el flag DESDE EL ORIGEN: así el mensaje nunca queda como "ver una vez".
+- (void)setIsViewOnce:(BOOL)v {
+    if (AZAVO()) { %orig(NO); return; }
+    %orig(v);
+}
 %end
 
 // El modelo que maneja el chat: lo que decide si se trata como "ver una vez".
