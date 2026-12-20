@@ -2,6 +2,7 @@
 #import "AZATheme.h"
 #import "AZAIcons.h"
 #import "AZAFonts.h"
+#import "AZAColors.h"
 
 // Tipos de fila
 typedef NS_ENUM(NSInteger, AZARowType) {
@@ -329,6 +330,7 @@ static NSString *AZAIconFor(NSString *key) {
 - (void)app_icon { [self azaPush:[AZAIconPickerController new]]; }
 - (void)fonts    { [self azaPush:[AZAFontPickerController new]]; }
 - (void)text_size { [self azaPush:[AZATextSizeController new]]; }
+- (void)themes   { [self azaPush:[AZAColorsController new]]; }
 
 - (void)comingSoonTapped {
     [self alert:[AZATheme t:@"Próximamente" en:@"Coming soon"]
