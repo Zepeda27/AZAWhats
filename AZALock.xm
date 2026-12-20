@@ -44,15 +44,18 @@ static void AZAShowCover(BOOL withLock) {
 
 static void AZAHideCover(void) { [gCover removeFromSuperview]; }
 
+static LAContext *gCtx = nil;   // retener el contexto hasta que termine
+
 static void AZAAuthenticate(void) {
     if (gAuthing) return;
     gAuthing = YES;
-    LAContext *ctx = [LAContext new];
+    gCtx = [LAContext new];     // guardado en estático → no se libera a mitad
+    gCtx.localizedFallbackTitle = @"Usar código";
     NSError *e = nil;
-    if ([ctx canEvaluatePolicy:LAPolicyDeviceOwnerAuthentication error:&e]) {
-        [ctx evaluatePolicy:LAPolicyDeviceOwnerAuthentication
-            localizedReason:@"Desbloquear AZAWhats"
-                      reply:^(BOOL ok, NSError *err) {
+    if ([gCtx canEvaluatePolicy:LAPolicyDeviceOwnerAuthentication error:&e]) {
+        [gCtx evaluatePolicy:LAPolicyDeviceOwnerAuthentication
+             localizedReason:@"Desbloquear AZAWhats"
+                       reply:^(BOOL ok, NSError *err) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 gAuthing = NO;
                 if (ok) AZAHideCover();   // si falla, la tapa queda
