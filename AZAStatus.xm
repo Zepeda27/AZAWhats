@@ -290,26 +290,56 @@ static UIImage *AZAForegroundImage(UIView *root) {
 %end
 
 // --- Auto-guardar "ver una vez" al abrirlo (así te queda copia en Fotos) ---
-%hook WAViewOnceMessageViewController
-- (void)viewDidAppear:(BOOL)animated {
-    %orig;
+static char kAZAVOMsg;     // mensaje asociado al visor
+static char kAZAVOSaved;   // ya se guardó este visor
+
+static void AZASaveViewOnce(UIViewController *vc) {
     if (![[NSUserDefaults standardUserDefaults] boolForKey:@"view_once"]) return;
+    if (objc_getAssociatedObject(vc, &kAZAVOSaved)) return;   // no duplicar
     NSFileManager *fm = [NSFileManager defaultManager];
-    // Video en reproducción
-    AVPlayer *player = AZAPlayerInLayer(self.view.layer);
+    #define AZA_VO_MARK() objc_setAssociatedObject(vc, &kAZAVOSaved, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+
+    // (1) Archivo real del mensaje (mejor calidad, ya descifrado al abrir)
+    id msg = objc_getAssociatedObject(vc, &kAZAVOMsg);
+    if (msg) {
+        int budget = 900;
+        NSString *path = AZAScan(msg, 6, [NSMutableSet set], &budget);
+        if (path) {
+            NSString *ext = path.pathExtension.lowercaseString;
+            BOOL vid = [ext isEqualToString:@"mp4"] || [ext isEqualToString:@"mov"] || [ext isEqualToString:@"m4v"];
+            if (vid && UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(path)) {
+                UISaveVideoAtPathToSavedPhotosAlbum(path, nil, nil, NULL); AZA_VO_MARK(); return;
+            }
+            UIImage *img = [UIImage imageWithContentsOfFile:path];
+            if (img) { UIImageWriteToSavedPhotosAlbum(img, nil, nil, NULL); AZA_VO_MARK(); return; }
+        }
+    }
+    // (2) Video en reproducción
+    AVPlayer *player = AZAPlayerInLayer(vc.view.layer);
     if (player && player.currentItem && [player.currentItem.asset isKindOfClass:[AVURLAsset class]]) {
         NSURL *u = ((AVURLAsset *)player.currentItem.asset).URL;
         if (u.isFileURL && [fm fileExistsAtPath:u.path] &&
             UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(u.path)) {
-            UISaveVideoAtPathToSavedPhotosAlbum(u.path, nil, nil, NULL);
-            return;
+            UISaveVideoAtPathToSavedPhotosAlbum(u.path, nil, nil, NULL); AZA_VO_MARK(); return;
         }
     }
-    // Imagen en pantalla (tras un pequeño retraso para que cargue)
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
-        UIImage *fg = AZAForegroundImage(self.view);
-        if (fg) UIImageWriteToSavedPhotosAlbum(fg, nil, nil, NULL);
-    });
+    // (3) Imagen en pantalla
+    UIImage *fg = AZAForegroundImage(vc.view);
+    if (fg) { UIImageWriteToSavedPhotosAlbum(fg, nil, nil, NULL); AZA_VO_MARK(); }
+    #undef AZA_VO_MARK
+}
+
+%hook WAViewOnceMessageViewController
+- (id)initWithMessage:(id)message dependencies:(id)deps userContext:(id)uc protectedViewController:(id)pvc {
+    id s = %orig;
+    if (s && message) objc_setAssociatedObject(s, &kAZAVOMsg, message, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return s;
+}
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    AZASaveViewOnce(self);
+    // reintento por si el medio carga con un pequeño retraso
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{ AZASaveViewOnce(self); });
 }
 %end
