@@ -2,11 +2,14 @@
 #import "AZATheme.h"
 
 // =====================================================================
-// AZAWhats — Temas y colores (color de acento / tinte)
-// Cambia el tintColor global de WhatsApp: íconos, botones, enlaces y
-// selecciones. (No cambia los globos verdes de los mensajes.)
+// AZAWhats — Temas y colores (color de acento)
+// Reemplaza el VERDE de WhatsApp por el color elegido en todo lo que use
+// tinte (íconos, botones, enlaces, selección). Incluye barra ajustable
+// (UIColorPicker) para color personalizado.
 // Llave: aza_accent_hex ("" = original).
 // =====================================================================
+
+static UIColor *gAccent = nil;   // cache; nil = original
 
 static UIColor *AZAColorFromHex(NSString *hex) {
     if (hex.length < 6) return nil;
@@ -17,40 +20,64 @@ static UIColor *AZAColorFromHex(NSString *hex) {
                             blue:(v & 0xFF) / 255.0 alpha:1.0];
 }
 
-static UIColor *AZAAccent(void) {
-    NSString *hex = [[NSUserDefaults standardUserDefaults] stringForKey:@"aza_accent_hex"];
-    return hex.length ? AZAColorFromHex(hex) : nil;
+static NSString *AZAHexFromColor(UIColor *c) {
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    if (![c getRed:&r green:&g blue:&b alpha:&a]) return @"";
+    return [NSString stringWithFormat:@"%02X%02X%02X",
+            (int)round(r * 255), (int)round(g * 255), (int)round(b * 255)];
 }
 
-static void AZAApplyAccentToAllWindows(void) {
-    UIColor *c = AZAAccent();
-    if (!c) return;
-    for (UIWindow *w in [UIApplication sharedApplication].windows) w.tintColor = c;
+static void AZAAccentReload(void) {
+    NSString *hex = [[NSUserDefaults standardUserDefaults] stringForKey:@"aza_accent_hex"];
+    gAccent = hex.length ? AZAColorFromHex(hex) : nil;
 }
+
+// ¿Este color es el verde/teal de acento de WhatsApp?
+static BOOL AZAIsAccentGreen(UIColor *c) {
+    if (!c) return NO;
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    if (![c getRed:&r green:&g blue:&b alpha:&a]) return NO;
+    if (a < 0.30) return NO;
+    return (g > 0.45 && g >= r * 1.15 && g >= b * 0.9 && r < 0.75);
+}
+
+static void AZAApplyToAllWindows(void) {
+    for (UIWindow *w in [UIApplication sharedApplication].windows) {
+        w.tintColor = gAccent;   // nil = por defecto
+        [w setNeedsLayout];
+    }
+}
+
+// Reemplazo del verde en CUALQUIER vista que lo use como tinte.
+%hook UIView
+- (UIColor *)tintColor {
+    UIColor *o = %orig;
+    if (gAccent && AZAIsAccentGreen(o)) return gAccent;
+    return o;
+}
+%end
 
 %hook UIWindow
-- (void)becomeKeyWindow { %orig; UIColor *c = AZAAccent(); if (c) self.tintColor = c; }
-- (void)makeKeyAndVisible { %orig; UIColor *c = AZAAccent(); if (c) self.tintColor = c; }
+- (void)becomeKeyWindow { %orig; if (gAccent) self.tintColor = gAccent; }
+- (void)makeKeyAndVisible { %orig; if (gAccent) self.tintColor = gAccent; }
 %end
 
 %ctor {
-    dispatch_async(dispatch_get_main_queue(), ^{ AZAApplyAccentToAllWindows(); });
+    AZAAccentReload();
+    [[NSNotificationCenter defaultCenter]
+        addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
+        usingBlock:^(NSNotification *n) { AZAAccentReload(); }];
+    dispatch_async(dispatch_get_main_queue(), ^{ AZAApplyToAllWindows(); });
 }
 
-// ---- lista de colores: {nombre, hex} ----
+// ---- lista de colores ----
 static NSArray *AZAColorList(void) {
-    return @[ @[ @"Verde WhatsApp", @"25D366" ],
-              @[ @"Dorado AZA",     @"C8A032" ],
-              @[ @"Azul",           @"0A84FF" ],
-              @[ @"Turquesa",       @"30B0C7" ],
-              @[ @"Índigo",         @"5E5CE6" ],
-              @[ @"Morado",         @"AF52DE" ],
-              @[ @"Rosa",           @"FF2D55" ],
-              @[ @"Rojo",           @"FF3B30" ],
-              @[ @"Naranja",        @"FF9500" ],
-              @[ @"Amarillo",       @"FFCC00" ],
-              @[ @"Menta",          @"00C7A3" ],
-              @[ @"Grafito",        @"8E8E93" ] ];
+    return @[ @[ @"Verde WhatsApp", @"25D366" ], @[ @"Dorado AZA", @"C8A032" ],
+              @[ @"Azul", @"0A84FF" ], @[ @"Turquesa", @"30B0C7" ],
+              @[ @"Índigo", @"5E5CE6" ], @[ @"Morado", @"AF52DE" ],
+              @[ @"Rosa", @"FF2D55" ], @[ @"Rojo", @"FF3B30" ],
+              @[ @"Naranja", @"FF9500" ], @[ @"Amarillo", @"FFCC00" ],
+              @[ @"Menta", @"00C7A3" ], @[ @"Grafito", @"8E8E93" ] ];
 }
 
 static UIImage *AZASwatch(UIColor *c) {
@@ -63,16 +90,20 @@ static UIImage *AZASwatch(UIColor *c) {
     return img;
 }
 
+@interface AZAColorsController () <UIColorPickerViewControllerDelegate>
+@end
+
 @implementation AZAColorsController {
-    NSArray *_colors;   // [NSNull](original) + [nombre,hex]...
+    NSArray *_colors;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = [AZATheme t:@"Temas y colores" en:@"Themes & colors"];
     self.tableView.rowHeight = 56;
-    NSMutableArray *a = [NSMutableArray arrayWithObject:[NSNull null]];
+    NSMutableArray *a = [NSMutableArray arrayWithObject:[NSNull null]]; // original
     [a addObjectsFromArray:AZAColorList()];
+    [a addObject:@"custom"];                                           // barra ajustable
     _colors = a;
     if (self.navigationController.viewControllers.firstObject == self)
         self.navigationItem.leftBarButtonItem =
@@ -86,34 +117,57 @@ static UIImage *AZASwatch(UIColor *c) {
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"c"];
     if (!c) c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"c"];
+    c.accessoryType = UITableViewCellAccessoryNone;
     id item = _colors[ip.row];
     NSString *curHex = [[NSUserDefaults standardUserDefaults] stringForKey:@"aza_accent_hex"] ?: @"";
+
     if (item == [NSNull null]) {
         c.textLabel.text = [AZATheme t:@"Original (sin cambio)" en:@"Original (no change)"];
         c.imageView.image = AZASwatch([UIColor colorWithWhite:0.4 alpha:0.3]);
-        c.accessoryType = curHex.length == 0 ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+        if (curHex.length == 0) c.accessoryType = UITableViewCellAccessoryCheckmark;
+    } else if ([item isEqual:@"custom"]) {
+        c.textLabel.text = [AZATheme t:@"Personalizado (barra ajustable)" en:@"Custom (adjustable)"];
+        c.imageView.image = AZASwatch([UIColor systemPurpleColor]);
+        c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else {
         NSArray *pair = item;
         c.textLabel.text = pair[0];
         c.imageView.image = AZASwatch(AZAColorFromHex(pair[1]));
-        c.accessoryType = [curHex isEqualToString:pair[1]] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+        if ([curHex isEqualToString:pair[1]]) c.accessoryType = UITableViewCellAccessoryCheckmark;
     }
     c.imageView.layer.cornerRadius = 8;
     c.imageView.layer.masksToBounds = YES;
     return c;
 }
 
+- (void)azaSetHex:(NSString *)hex {
+    [[NSUserDefaults standardUserDefaults] setObject:(hex ?: @"") forKey:@"aza_accent_hex"];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    AZAAccentReload();
+    AZAApplyToAllWindows();
+    [self.tableView reloadData];
+}
+
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [t deselectRowAtIndexPath:ip animated:YES];
     id item = _colors[ip.row];
+    if ([item isEqual:@"custom"]) {
+        UIColorPickerViewController *p = [UIColorPickerViewController new];
+        p.delegate = self;
+        p.selectedColor = gAccent ?: [UIColor systemGreenColor];
+        [self presentViewController:p animated:YES completion:nil];
+        return;
+    }
     NSString *hex = (item == [NSNull null]) ? @"" : ((NSArray *)item)[1];
-    [[NSUserDefaults standardUserDefaults] setObject:hex forKey:@"aza_accent_hex"];
-    [[NSUserDefaults standardUserDefaults] synchronize];
-    // aplicar al instante
-    UIColor *c = hex.length ? AZAColorFromHex(hex) : nil;
-    for (UIWindow *w in [UIApplication sharedApplication].windows)
-        w.tintColor = c;   // nil = vuelve al tinte por defecto del sistema
-    [t reloadData];
+    [self azaSetHex:hex];
+}
+
+// ---- UIColorPicker (barra ajustable) ----
+- (void)colorPickerViewControllerDidSelectColor:(UIColorPickerViewController *)vc {
+    [self azaSetHex:AZAHexFromColor(vc.selectedColor)];
+}
+- (void)colorPickerViewControllerDidFinish:(UIColorPickerViewController *)vc {
+    [self azaSetHex:AZAHexFromColor(vc.selectedColor)];
 }
 
 @end
