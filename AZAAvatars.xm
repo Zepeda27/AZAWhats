@@ -1,21 +1,23 @@
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
+#import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 
 // =====================================================================
-// AZAWhats — Fotos de chats cuadraditas (estable de verdad) + destello
-//  - Cuadra la foto/avatar por defecto y la MARCA; una vez marcada, la
-//    propia foto se re-cuadra en cada redibujado (incluso al volver de
-//    abrir la foto en grande, que antes la volvía redonda).
-//  - NO toca el aro de estado (se mantiene, combinado con el tema).
-//  - Si el contacto tiene ESTADO NUEVO, el cuadrito "destella".
+// AZAWhats — Fotos cuadradas, interceptando el redondeo en la RAÍZ.
+//  - Marcamos la capa (layer) de la foto. Cuando WhatsApp intente
+//    ponerle cornerRadius redondo o una máscara circular, lo forzamos
+//    a cuadrado. Así no hay forma de que vuelva a redondo.
+//  - NO toca el aro de estado.
+//  - Destello en estado nuevo.
+//  - BORDE ROSADO de diagnóstico ENCENDIDO (para confirmar que llega).
 // Llave "square_avatars" (ON de fábrica).
 // =====================================================================
 
-#define AZA_DEBUG_BORDER 0
-#define AZA_UNSEEN_STATE 2   // suposición de "estado nuevo"; se ajusta si falla
+#define AZA_DEBUG_BORDER 1      // <-- diagnóstico: 1 = con borde rosado
+#define AZA_UNSEEN_STATE 2
 
-static char kAZAMark;         // marca de "esto va cuadrado"
+static char kAZALayerMark;      // marca en la CAPA (layer) de la foto
 
 @interface WAChatSessionCell : UITableViewCell
 @end
@@ -29,21 +31,16 @@ static void AZAApplySquare(UIView *v) {
     CGFloat w = v.bounds.size.width;
     if (w < 12) return;
     CGFloat r = w * 0.22;
+    // Marcar la capa para interceptar futuros redondeos.
+    objc_setAssociatedObject(v.layer, &kAZALayerMark, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (v.layer.mask != nil) v.layer.mask = nil;
-    if (v.layer.cornerRadius != r) v.layer.cornerRadius = r;
+    v.layer.cornerRadius = r;
     v.layer.masksToBounds = YES;
     v.clipsToBounds = YES;
 #if AZA_DEBUG_BORDER
     v.layer.borderWidth = 2.0;
     v.layer.borderColor = [UIColor systemPinkColor].CGColor;
 #endif
-}
-
-// Cuadra y MARCA (para que se re-cuadre sola después).
-static void AZASquareView(UIView *v) {
-    if (![v isKindOfClass:[UIView class]]) return;
-    AZAApplySquare(v);
-    objc_setAssociatedObject(v, &kAZAMark, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static BOOL AZAIsAvatarCircle(UIView *v) {
@@ -80,7 +77,7 @@ static void AZASquareAll(UITableViewCell *cell) {
         id v = nil;
         @try { v = [(id)cell valueForKey:key]; } @catch (__unused NSException *e) { v = nil; }
         if ([v isKindOfClass:[UIView class]]) {
-            if (v != ring) AZASquareView((UIView *)v);
+            if (v != ring) AZAApplySquare((UIView *)v);
             if (!avatar) avatar = (UIView *)v;
         }
     }
@@ -89,7 +86,7 @@ static void AZASquareAll(UITableViewCell *cell) {
     NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:content];
     while (stack.count) {
         UIView *x = stack.lastObject; [stack removeLastObject];
-        if (x != ring && AZAIsAvatarCircle(x)) AZASquareView(x);
+        if (x != ring && AZAIsAvatarCircle(x)) AZAApplySquare(x);
         for (UIView *sub in x.subviews) [stack addObject:sub];
     }
 
@@ -109,13 +106,21 @@ static void AZASquareAll(UITableViewCell *cell) {
 - (void)didMoveToWindow { %orig; AZASquareAll(self); }
 %end
 
-// Cualquier foto YA MARCADA se re-cuadra sola en cada layout (incluso al
-// volver de abrir la imagen en grande).
-%hook UIImageView
-- (void)layoutSubviews {
-    %orig;
-    if (objc_getAssociatedObject(self, &kAZAMark) && AZASquareOn()) {
-        AZAApplySquare(self);
+// ---- Interceptar el redondeo en la RAÍZ (capa marcada) ----
+%hook CALayer
+
+- (void)setCornerRadius:(CGFloat)radius {
+    if (objc_getAssociatedObject(self, &kAZALayerMark)) {
+        CGFloat w = self.bounds.size.width;
+        if (w >= 12) { %orig(w * 0.22); return; }
     }
+    %orig;
 }
+
+- (void)setMask:(CALayer *)mask {
+    // Evitar la máscara circular en la foto marcada.
+    if (mask && objc_getAssociatedObject(self, &kAZALayerMark)) { %orig(nil); return; }
+    %orig;
+}
+
 %end
