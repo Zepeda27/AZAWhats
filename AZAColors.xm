@@ -95,6 +95,14 @@ static void AZAApplyToAllWindows(void) {
 - (void)makeKeyAndVisible { %orig; if (gAccent) self.tintColor = gAccent; }
 %end
 
+// Barra de abajo: pintar el ícono/pestaña seleccionada con el acento.
+%hook UITabBar
+- (void)layoutSubviews {
+    %orig;
+    if (gAccent) self.tintColor = gAccent;
+}
+%end
+
 %ctor {
     AZAAccentReload();
     [[NSNotificationCenter defaultCenter]
