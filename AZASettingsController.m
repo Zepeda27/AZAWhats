@@ -4,6 +4,7 @@
 #import "AZAFonts.h"
 #import "AZAColors.h"
 #import "AZALog.h"
+#import "AZAVersion.h"
 
 // Tipos de fila
 typedef NS_ENUM(NSInteger, AZARowType) {
@@ -202,6 +203,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Guardar estados borrados", @"Keep deleted status"), nil, @"save_deleted_status", NO),
             B(L(@"Escribir a número sin guardar", @"Message unsaved number"), @"write_unsaved"),
             B(L(@"Buscar actualización", @"Check for update"), @"auto_update"),
+            T(L(@"Avisar de novedades al abrir", @"Notify updates on open"), nil, @"update_auto", YES),
             B(L(@"Centro de avisos AZA", @"AZA news center"), @"aza_news"),
         ]),
         S(@"AZA", @[
@@ -237,6 +239,16 @@ static NSString *AZAIconFor(NSString *key) {
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
     AZAFontsSetMenuOpen(NO);
+}
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    // Aviso automático de novedades (silencioso: solo avisa si hay algo nuevo),
+    // una vez por apertura y solo si el toggle está activo.
+    static BOOL checkedThisOpen = NO;
+    if (!checkedThisOpen && [[NSUserDefaults standardUserDefaults] boolForKey:@"update_auto"]) {
+        checkedThisOpen = YES;
+        [self azaCheckUpdate:YES];
+    }
 }
 
 - (UIView *)makeHeader {
@@ -363,6 +375,63 @@ static NSString *AZAIconFor(NSString *key) {
 - (void)openCert    { [self azaOpenURL:@"https://t.me/Zfull27"]; }
 - (void)openGithub  { [self azaOpenURL:@"https://github.com/Zepeda27/AZAWhats"]; }
 - (void)aza_log     { [self azaPush:[AZALogController new]]; }
+
+#pragma mark - Buscar actualización
+
+- (void)auto_update { [self azaCheckUpdate:NO]; }   // manual: siempre avisa el resultado
+
+// silent=YES => solo avisa si hay una versión nueva (no molesta si ya está al día).
+- (void)azaCheckUpdate:(BOOL)silent {
+    NSURL *u = [NSURL URLWithString:@"https://api.github.com/repos/Zepeda27/AZAWhats/releases/latest"];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:u];
+    [req setValue:@"AZAWhats" forHTTPHeaderField:@"User-Agent"];
+    req.timeoutInterval = 15;
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:req
+        completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            long code = [resp isKindOfClass:[NSHTTPURLResponse class]] ? (long)[(NSHTTPURLResponse *)resp statusCode] : 0;
+            if (err || !data || code >= 400) {
+                if (!silent) [self alert:[AZATheme t:@"Sin conexión" en:@"No connection"]
+                                 message:[AZATheme t:@"No pude revisar ahora. Probá de nuevo."
+                                                   en:@"Couldn't check now. Try again."]];
+                return;
+            }
+            NSDictionary *j = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            if (![j isKindOfClass:[NSDictionary class]]) { if (!silent) [self alert:@"AZAWhats" message:@"—"]; return; }
+            NSString *tag  = j[@"tag_name"] ?: @"";
+            NSString *page = j[@"html_url"] ?: @"https://github.com/Zepeda27/AZAWhats/releases";
+            NSString *body = j[@"body"];
+            // tag tipo "b123" -> 123
+            NSString *num = [[tag componentsSeparatedByCharactersInSet:
+                             [[NSCharacterSet decimalDigitCharacterSet] invertedSet]]
+                            componentsJoinedByString:@""];
+            int latest = num.intValue;
+
+            if (latest <= AZA_BUILD) {
+                if (!silent) [self alert:[AZATheme t:@"Estás al día ✅" en:@"Up to date ✅"]
+                                 message:[NSString stringWithFormat:[AZATheme t:@"Ya tenés la última versión (build %d)."
+                                                                             en:@"You have the latest (build %d)."], AZA_BUILD]];
+                return;
+            }
+            // Hay versión nueva
+            NSString *msg = [NSString stringWithFormat:
+                [AZATheme t:@"Tu versión: build %d\nNueva: build %d\n\n%@\n\nTocá Descargar, firmá con AZASing e instalá."
+                         en:@"Your version: build %d\nNew: build %d\n\n%@\n\nTap Download, sign with AZASing and install."],
+                AZA_BUILD, latest, (body.length ? body : @"")];
+            UIAlertController *a = [UIAlertController
+                alertControllerWithTitle:[AZATheme t:@"¡Hay una versión nueva! 🎉" en:@"New version available! 🎉"]
+                                 message:msg
+                          preferredStyle:UIAlertControllerStyleAlert];
+            [a addAction:[UIAlertAction actionWithTitle:[AZATheme t:@"Descargar" en:@"Download"]
+                                                  style:UIAlertActionStyleDefault
+                                                handler:^(UIAlertAction *x) { [self azaOpenURL:page]; }]];
+            [a addAction:[UIAlertAction actionWithTitle:[AZATheme t:@"Ahora no" en:@"Not now"]
+                                                  style:UIAlertActionStyleCancel handler:nil]];
+            [self presentViewController:a animated:YES completion:nil];
+        });
+    }];
+    [task resume];
+}
 
 - (void)write_unsaved {
     UIAlertController *a = [UIAlertController

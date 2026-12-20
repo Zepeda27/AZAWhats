@@ -2,9 +2,8 @@ name: Build AZAWhats
 
 on:
   push:
-    branches: [ "main" ]     # compila solo cada vez que subís/cambiás un archivo
-    tags: [ "v*" ]           # un tag vX.Y.Z además publica el release
-  workflow_dispatch:         # y también se puede lanzar a mano
+    branches: [ "main" ]     # compila y publica cada vez que subís un cambio
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -15,6 +14,11 @@ jobs:
     steps:
       - name: Clonar repo
         uses: actions/checkout@v4
+
+      - name: Grabar número de versión en el build
+        run: |
+          printf '#define AZA_BUILD %s\n#define AZA_VERSION @"1.%s"\n' "${{ github.run_number }}" "${{ github.run_number }}" > AZAVersion.h
+          cat AZAVersion.h
 
       - name: Instalar Theos (toolchain + SDK)
         uses: Randomblock1/theos-action@v1
@@ -33,15 +37,14 @@ jobs:
           name: AZAWhats
           path: dist/*
 
-      - name: Publicar Release con changelog
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Publicar Release (para que la app lo detecte y descargue)
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: b${{ github.run_number }}
+          name: AZAWhats build ${{ github.run_number }}
+          body: ${{ github.event.head_commit.message }}
           files: dist/*
-          body_path: CHANGELOG.md
-          name: AZAWhats ${{ github.ref_name }}
           draft: false
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
