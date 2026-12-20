@@ -72,6 +72,24 @@ static void AZAApplyToAllWindows(void) {
 }
 %end
 
+// El botón + flotante usa un DEGRADADO verde (CAGradientLayer).
+%hook CAGradientLayer
+- (void)setColors:(NSArray *)colors {
+    if (gAccent && colors.count) {
+        NSMutableArray *out = [NSMutableArray arrayWithCapacity:colors.count];
+        BOOL changed = NO;
+        for (id cg in colors) {
+            CGColorRef ref = (__bridge CGColorRef)cg;
+            UIColor *uc = ref ? [UIColor colorWithCGColor:ref] : nil;
+            if (uc && AZAIsAccentGreen(uc)) { [out addObject:(id)gAccent.CGColor]; changed = YES; }
+            else { [out addObject:cg]; }
+        }
+        if (changed) { %orig(out); return; }
+    }
+    %orig(colors);
+}
+%end
+
 %hook UIWindow
 - (void)becomeKeyWindow { %orig; if (gAccent) self.tintColor = gAccent; }
 - (void)makeKeyAndVisible { %orig; if (gAccent) self.tintColor = gAccent; }
