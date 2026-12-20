@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 #import <AVFoundation/AVFoundation.h>
 #import <objc/runtime.h>
+#import "AZALog.h"
 
 // =====================================================================
 // AZAWhats — Descarga de estados
@@ -294,24 +295,26 @@ static char kAZAVOMsg;     // mensaje asociado al visor
 static char kAZAVOSaved;   // ya se guardó este visor
 
 static void AZASaveViewOnce(UIViewController *vc) {
-    if (![[NSUserDefaults standardUserDefaults] boolForKey:@"view_once"]) return;
-    if (objc_getAssociatedObject(vc, &kAZAVOSaved)) return;   // no duplicar
+    if (![[NSUserDefaults standardUserDefaults] boolForKey:@"view_once"]) { AZALog(@"VO: toggle APAGADO, no guardo"); return; }
+    if (objc_getAssociatedObject(vc, &kAZAVOSaved)) { AZALog(@"VO: ya guardado antes, salto"); return; }
     NSFileManager *fm = [NSFileManager defaultManager];
     #define AZA_VO_MARK() objc_setAssociatedObject(vc, &kAZAVOSaved, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC)
 
     // (1) Archivo real del mensaje (mejor calidad, ya descifrado al abrir)
     id msg = objc_getAssociatedObject(vc, &kAZAVOMsg);
+    AZALog(@"VO guardar: msg=%@", msg ? NSStringFromClass([msg class]) : @"NIL");
     if (msg) {
         int budget = 900;
         NSString *path = AZAScan(msg, 6, [NSMutableSet set], &budget);
+        AZALog(@"VO (1) scan path=%@", path ?: @"ninguno");
         if (path) {
             NSString *ext = path.pathExtension.lowercaseString;
             BOOL vid = [ext isEqualToString:@"mp4"] || [ext isEqualToString:@"mov"] || [ext isEqualToString:@"m4v"];
             if (vid && UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(path)) {
-                UISaveVideoAtPathToSavedPhotosAlbum(path, nil, nil, NULL); AZA_VO_MARK(); return;
+                UISaveVideoAtPathToSavedPhotosAlbum(path, nil, nil, NULL); AZALog(@"VO ✅ guardé VIDEO del archivo"); AZA_VO_MARK(); return;
             }
             UIImage *img = [UIImage imageWithContentsOfFile:path];
-            if (img) { UIImageWriteToSavedPhotosAlbum(img, nil, nil, NULL); AZA_VO_MARK(); return; }
+            if (img) { UIImageWriteToSavedPhotosAlbum(img, nil, nil, NULL); AZALog(@"VO ✅ guardé FOTO del archivo"); AZA_VO_MARK(); return; }
         }
     }
     // (2) Video en reproducción
@@ -320,21 +323,25 @@ static void AZASaveViewOnce(UIViewController *vc) {
         NSURL *u = ((AVURLAsset *)player.currentItem.asset).URL;
         if (u.isFileURL && [fm fileExistsAtPath:u.path] &&
             UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(u.path)) {
-            UISaveVideoAtPathToSavedPhotosAlbum(u.path, nil, nil, NULL); AZA_VO_MARK(); return;
+            UISaveVideoAtPathToSavedPhotosAlbum(u.path, nil, nil, NULL); AZALog(@"VO ✅ guardé VIDEO en reproducción"); AZA_VO_MARK(); return;
         }
     }
     // (3) Imagen en pantalla (buscar la UIImageView)
     UIImage *fg = AZAForegroundImage(vc.view);
-    if (fg) { UIImageWriteToSavedPhotosAlbum(fg, nil, nil, NULL); AZA_VO_MARK(); return; }
+    if (fg) { UIImageWriteToSavedPhotosAlbum(fg, nil, nil, NULL); AZALog(@"VO ✅ guardé imagen en pantalla"); AZA_VO_MARK(); return; }
 
     // (4) A prueba de balas: captura de toda la pantalla del visor.
     CGRect b = vc.view.bounds;
+    AZALog(@"VO (4) intento snapshot, bounds=%.0fx%.0f", b.size.width, b.size.height);
     if (b.size.width > 40 && b.size.height > 40) {
         UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithBounds:b];
         UIImage *snap = [r imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
             [vc.view drawViewHierarchyInRect:b afterScreenUpdates:NO];
         }];
-        if (snap) { UIImageWriteToSavedPhotosAlbum(snap, nil, nil, NULL); AZA_VO_MARK(); }
+        if (snap) { UIImageWriteToSavedPhotosAlbum(snap, nil, nil, NULL); AZALog(@"VO ✅ guardé SNAPSHOT de pantalla"); AZA_VO_MARK(); }
+        else AZALog(@"VO ❌ snapshot vacío");
+    } else {
+        AZALog(@"VO ❌ nada que guardar (sin archivo, sin video, sin imagen)");
     }
     #undef AZA_VO_MARK
 }
@@ -342,14 +349,30 @@ static void AZASaveViewOnce(UIViewController *vc) {
 %hook WAViewOnceMessageViewController
 - (id)initWithMessage:(id)message dependencies:(id)deps userContext:(id)uc protectedViewController:(id)pvc {
     id s = %orig;
+    AZALog(@"VO init(4args): message=%@", message ? NSStringFromClass([message class]) : @"NIL");
     if (s && message) objc_setAssociatedObject(s, &kAZAVOMsg, message, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return s;
 }
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
+    AZALog(@"VO viewDidAppear self=%@", NSStringFromClass([self class]));
     AZASaveViewOnce(self);
     // reintento por si el medio carga con un pequeño retraso
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{ AZASaveViewOnce(self); });
+}
+%end
+
+// Detector: cuando el toggle está activo, anota el nombre REAL de cualquier
+// pantalla cuyo nombre sugiera "ver una vez". Así sabemos la clase correcta.
+%hook UIViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"view_once"]) {
+        NSString *cn = [NSStringFromClass([self class]) lowercaseString];
+        if ([cn containsString:@"once"] || [cn containsString:@"ephemeral"] ||
+            [cn containsString:@"viewonce"] || [cn containsString:@"expiring"])
+            AZALog(@"🔎 Pantalla apareció: %@", NSStringFromClass([self class]));
+    }
 }
 %end

@@ -3,6 +3,7 @@
 #import "AZAIcons.h"
 #import "AZAFonts.h"
 #import "AZAColors.h"
+#import "AZALog.h"
 
 // Tipos de fila
 typedef NS_ENUM(NSInteger, AZARowType) {
@@ -208,6 +209,7 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Soporte (@Zfull27)", @"Support (@Zfull27)"), @"openSupport"),
             B(L(@"Comprar certificado (@Zfull27)", @"Buy certificate (@Zfull27)"), @"openCert"),
             B(@"GitHub", @"openGithub"),
+            B(L(@"Registro / Informe", @"Diagnostics log"), @"aza_log"),
         ]),
     ];
     #undef L
@@ -360,6 +362,7 @@ static NSString *AZAIconFor(NSString *key) {
 - (void)openSupport { [self azaOpenURL:@"https://t.me/Zfull27"]; }
 - (void)openCert    { [self azaOpenURL:@"https://t.me/Zfull27"]; }
 - (void)openGithub  { [self azaOpenURL:@"https://github.com/Zepeda27/AZAWhats"]; }
+- (void)aza_log     { [self azaPush:[AZALogController new]]; }
 
 - (void)write_unsaved {
     UIAlertController *a = [UIAlertController
