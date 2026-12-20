@@ -73,6 +73,42 @@ NSArray<NSString *> *AZAFontFamilies(void) {
     return %orig(sz);
 }
 
+// Dynamic Type: lo usa la LISTA de chats y el TEXTO de los mensajes.
++ (UIFont *)preferredFontForTextStyle:(UIFontTextStyle)style {
+    UIFont *o = %orig;
+    if (!AZAFontsActive() || !o) return o;
+    CGFloat sz = o.pointSize * gScale;
+    if (gFamily) {
+        BOOL bold = (o.fontDescriptor.symbolicTraits & UIFontDescriptorTraitBold) != 0;
+        UIFont *f = AZAMakeFont(gFamily, sz, bold);
+        if (f) return f;
+    }
+    return [o fontWithSize:sz];
+}
+
++ (UIFont *)preferredFontForTextStyle:(UIFontTextStyle)style compatibleWithTraitCollection:(UITraitCollection *)tc {
+    UIFont *o = %orig;
+    if (!AZAFontsActive() || !o) return o;
+    CGFloat sz = o.pointSize * gScale;
+    if (gFamily) {
+        BOOL bold = (o.fontDescriptor.symbolicTraits & UIFontDescriptorTraitBold) != 0;
+        UIFont *f = AZAMakeFont(gFamily, sz, bold);
+        if (f) return f;
+    }
+    return [o fontWithSize:sz];
+}
+
+// Dígitos monoespaciados (horas): solo escalar, sin cambiar familia.
++ (UIFont *)monospacedDigitSystemFontOfSize:(CGFloat)size weight:(UIFontWeight)weight {
+    if (!AZAFontsActive()) return %orig;
+    return %orig(size * gScale, weight);
+}
+
++ (UIFont *)monospacedSystemFontOfSize:(CGFloat)size weight:(UIFontWeight)weight {
+    if (!AZAFontsActive()) return %orig;
+    return %orig(size * gScale, weight);
+}
+
 %end
 
 %ctor {
