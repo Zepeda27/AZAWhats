@@ -8,12 +8,24 @@
 // Llave: view_once.
 // =====================================================================
 
+static BOOL AZAVO(void) { return [[NSUserDefaults standardUserDefaults] boolForKey:@"view_once"]; }
+
 @interface WAMessageAttachments : NSObject
+@end
+@interface WAMessageContainerModel : NSObject
 @end
 
 %hook WAMessageAttachments
 - (BOOL)isViewOnce {
-    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"view_once"]) return NO;
+    if (AZAVO()) return NO;
+    return %orig;
+}
+%end
+
+// El modelo que maneja el chat: lo que decide si se trata como "ver una vez".
+%hook WAMessageContainerModel
+- (BOOL)isViewOnceMessage {
+    if (AZAVO()) return NO;
     return %orig;
 }
 %end
