@@ -332,6 +332,40 @@ static NSString *AZAIconFor(NSString *key) {
 - (void)text_size { [self azaPush:[AZATextSizeController new]]; }
 - (void)themes   { [self azaPush:[AZAColorsController new]]; }
 
+- (void)azaOpenURL:(NSString *)s {
+    NSURL *u = [NSURL URLWithString:s];
+    if (u) [[UIApplication sharedApplication] openURL:u options:@{} completionHandler:nil];
+}
+- (void)openWeb     { [self azaOpenURL:@"https://t.me/Zfull27"]; }
+- (void)openSupport { [self azaOpenURL:@"https://t.me/Zfull27"]; }
+- (void)openCert    { [self azaOpenURL:@"https://t.me/Zfull27"]; }
+- (void)openGithub  { [self azaOpenURL:@"https://github.com/Zepeda27/AZAWhats"]; }
+
+- (void)write_unsaved {
+    UIAlertController *a = [UIAlertController
+        alertControllerWithTitle:[AZATheme t:@"Escribir sin guardar" en:@"Message unsaved"]
+                         message:[AZATheme t:@"Escribí el número con código de país (ej: 504XXXXXXXX)."
+                                           en:@"Enter number with country code (e.g. 504XXXXXXXX)."]
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+        tf.placeholder = @"504XXXXXXXX";
+        tf.keyboardType = UIKeyboardTypePhonePad;
+    }];
+    [a addAction:[UIAlertAction actionWithTitle:[AZATheme t:@"Abrir chat" en:@"Open chat"]
+                                          style:UIAlertActionStyleDefault
+                                        handler:^(UIAlertAction *x) {
+        NSString *raw = a.textFields.firstObject.text ?: @"";
+        NSString *digits = [[raw componentsSeparatedByCharactersInSet:
+                             [[NSCharacterSet decimalDigitCharacterSet] invertedSet]]
+                            componentsJoinedByString:@""];
+        if (digits.length < 6) return;
+        [self azaOpenURL:[NSString stringWithFormat:@"https://wa.me/%@", digits]];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:[AZATheme t:@"Cancelar" en:@"Cancel"]
+                                          style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
 - (void)comingSoonTapped {
     [self alert:[AZATheme t:@"Próximamente" en:@"Coming soon"]
         message:[AZATheme t:@"Esta función se conecta en la siguiente actualización."

@@ -6,8 +6,8 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = AZAWhats
 
-AZAWhats_FILES = Tweak.x WAHooks.xm AZAGhost.xm fishhook.c AZAStatus.xm AZAAvatars.xm AZAStatusTray.xm AZALicense.m AZATheme.m AZASettingsController.m AZAIcons.m AZAFonts.xm AZAColors.xm
+AZAWhats_FILES = Tweak.x WAHooks.xm AZAGhost.xm fishhook.c AZAStatus.xm AZAAvatars.xm AZAStatusTray.xm AZALicense.m AZATheme.m AZASettingsController.m AZAIcons.m AZAFonts.xm AZAColors.xm AZALock.xm
 AZAWhats_CFLAGS = -fobjc-arc
-AZAWhats_FRAMEWORKS = UIKit Foundation CoreGraphics AVFoundation QuartzCore
+AZAWhats_FRAMEWORKS = UIKit Foundation CoreGraphics AVFoundation QuartzCore LocalAuthentication
 
 include $(THEOS)/makefiles/tweak.mk
