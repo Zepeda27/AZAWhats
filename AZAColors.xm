@@ -48,12 +48,27 @@ static void AZAApplyToAllWindows(void) {
     }
 }
 
-// Reemplazo del verde en CUALQUIER vista que lo use como tinte.
+// Reemplazo del verde en CUALQUIER vista que lo use como tinte o fondo.
 %hook UIView
 - (UIColor *)tintColor {
     UIColor *o = %orig;
     if (gAccent && AZAIsAccentGreen(o)) return gAccent;
     return o;
+}
+- (void)setBackgroundColor:(UIColor *)color {
+    if (gAccent && AZAIsAccentGreen(color)) { %orig(gAccent); return; }
+    %orig(color);
+}
+%end
+
+// El botón + flotante y otros fondos pintan a nivel de capa (CALayer).
+%hook CALayer
+- (void)setBackgroundColor:(CGColorRef)color {
+    if (gAccent && color) {
+        UIColor *uc = [UIColor colorWithCGColor:color];
+        if (AZAIsAccentGreen(uc)) { %orig(gAccent.CGColor); return; }
+    }
+    %orig(color);
 }
 %end
 
