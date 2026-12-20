@@ -401,6 +401,13 @@ static NSString *AZAIconFor(NSString *key) {
             NSString *tag  = j[@"tag_name"] ?: @"";
             NSString *page = j[@"html_url"] ?: @"https://github.com/Zepeda27/AZAWhats/releases";
             NSString *body = j[@"body"];
+            // ¿Hay un manifest.plist firmado? => instalación OTA de un toque.
+            NSString *manifestURL = nil;
+            for (NSDictionary *as in (j[@"assets"] ?: @[])) {
+                if ([[as[@"name"] lowercaseString] isEqualToString:@"manifest.plist"]) {
+                    manifestURL = as[@"browser_download_url"]; break;
+                }
+            }
             // tag tipo "b123" -> 123
             NSString *num = [[tag componentsSeparatedByCharactersInSet:
                              [[NSCharacterSet decimalDigitCharacterSet] invertedSet]]
@@ -414,17 +421,35 @@ static NSString *AZAIconFor(NSString *key) {
                 return;
             }
             // Hay versión nueva
+            BOOL ota = (manifestURL.length > 0);
+            NSString *tail = ota
+                ? [AZATheme t:@"Tocá Actualizar: se instala sola, sin firmar nada. 🎉"
+                           en:@"Tap Update: it installs by itself, no signing. 🎉"]
+                : [AZATheme t:@"Tocá Descargar, firmá con AZASing e instalá."
+                           en:@"Tap Download, sign with AZASing and install."];
             NSString *msg = [NSString stringWithFormat:
-                [AZATheme t:@"Tu versión: build %d\nNueva: build %d\n\n%@\n\nTocá Descargar, firmá con AZASing e instalá."
-                         en:@"Your version: build %d\nNew: build %d\n\n%@\n\nTap Download, sign with AZASing and install."],
-                AZA_BUILD, latest, (body.length ? body : @"")];
+                [AZATheme t:@"Tu versión: build %d\nNueva: build %d\n\n%@\n\n%@"
+                         en:@"Your version: build %d\nNew: build %d\n\n%@\n\n%@"],
+                AZA_BUILD, latest, (body.length ? body : @""), tail];
             UIAlertController *a = [UIAlertController
                 alertControllerWithTitle:[AZATheme t:@"¡Hay una versión nueva! 🎉" en:@"New version available! 🎉"]
                                  message:msg
                           preferredStyle:UIAlertControllerStyleAlert];
-            [a addAction:[UIAlertAction actionWithTitle:[AZATheme t:@"Descargar" en:@"Download"]
+            NSString *actTitle = ota ? [AZATheme t:@"Actualizar" en:@"Update"]
+                                     : [AZATheme t:@"Descargar" en:@"Download"];
+            [a addAction:[UIAlertAction actionWithTitle:actTitle
                                                   style:UIAlertActionStyleDefault
-                                                handler:^(UIAlertAction *x) { [self azaOpenURL:page]; }]];
+                                                handler:^(UIAlertAction *x) {
+                if (ota) {
+                    // Instalación OTA: iOS muestra "¿Instalar AZAWhats?" y la cambia sola.
+                    NSCharacterSet *ok = [NSCharacterSet URLQueryAllowedCharacterSet];
+                    NSString *enc = [manifestURL stringByAddingPercentEncodingWithAllowedCharacters:ok];
+                    [self azaOpenURL:[NSString stringWithFormat:
+                        @"itms-services://?action=download-manifest&url=%@", enc]];
+                } else {
+                    [self azaOpenURL:page];
+                }
+            }]];
             [a addAction:[UIAlertAction actionWithTitle:[AZATheme t:@"Ahora no" en:@"Not now"]
                                                   style:UIAlertActionStyleCancel handler:nil]];
             [self presentViewController:a animated:YES completion:nil];

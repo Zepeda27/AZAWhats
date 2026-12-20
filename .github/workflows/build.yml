@@ -31,13 +31,71 @@ jobs:
           find . -name "AZAWhats.dylib" -exec cp {} dist/ \; 2>/dev/null || true
           ls -la dist
 
+      # ---------- FIRMA AUTOMÁTICA (OTA) ----------
+      # Solo corre si ya cargaste los secretos. Produce un WhatsApp con el
+      # tweak inyectado y FIRMADO con tu certificado, listo para instalar de un toque.
+      - name: Inyectar tweak y firmar (.ipa + manifest)
+        if: ${{ secrets.SIGN_P12 != '' && secrets.WA_IPA_URL != '' }}
+        env:
+          P12_B64:   ${{ secrets.SIGN_P12 }}
+          P12_PASS:  ${{ secrets.SIGN_P12_PASSWORD }}
+          PROV_B64:  ${{ secrets.SIGN_PROFILE }}
+          WA_IPA_URL: ${{ secrets.WA_IPA_URL }}
+          RUN: ${{ github.run_number }}
+        run: |
+          set -e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libssl-dev libzip-dev cmake g++ git python3 unzip curl
+
+          # Decodificar certificado y perfil desde los secretos
+          echo "$P12_B64"  | base64 -d > cert.p12
+          echo "$PROV_B64" | base64 -d > prov.mobileprovision
+
+          # Descargar el WhatsApp base (tu .ipa descifrado)
+          curl -L "$WA_IPA_URL" -o WhatsApp.ipa
+
+          # Inyectar el tweak en el .ipa (cyan agrega el soporte de hooks automáticamente)
+          python3 -m pip install --quiet --force-reinstall https://github.com/asdfzxcvbn/pyzule-rw/archive/refs/heads/main.zip
+          cyan -i WhatsApp.ipa -o AZAWhats-unsigned.ipa -f dist/*.deb -u
+
+          # Compilar zsign y firmar con tu certificado
+          git clone --depth 1 https://github.com/zhlynn/zsign
+          (cd zsign && mkdir -p build && cd build && cmake .. -DCMAKE_BUILD_TYPE=Release >/dev/null && make -j2 >/dev/null)
+          ZSIGN="$(find zsign -name zsign -type f | head -1)"
+          "$ZSIGN" -k cert.p12 -p "$P12_PASS" -m prov.mobileprovision -z 9 \
+                   -o dist/AZAWhats.ipa AZAWhats-unsigned.ipa
+
+          # Sacar bundle-id y versión del .ipa firmado, y armar el manifest.plist
+          mkdir -p x && (cd x && unzip -qo ../dist/AZAWhats.ipa)
+          PLIST="$(find x/Payload/*.app -maxdepth 1 -name Info.plist | head -1)"
+          BID="$(python3 -c "import plistlib,sys;print(plistlib.load(open('$PLIST','rb'))['CFBundleIdentifier'])")"
+          VER="$(python3 -c "import plistlib,sys;print(plistlib.load(open('$PLIST','rb')).get('CFBundleShortVersionString','1.0'))")"
+          IPA_URL="https://github.com/${{ github.repository }}/releases/download/b${RUN}/AZAWhats.ipa"
+          cat > dist/manifest.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>items</key><array><dict>
+          <key>assets</key><array><dict>
+          <key>kind</key><string>software-package</string>
+          <key>url</key><string>${IPA_URL}</string>
+          </dict></array>
+          <key>metadata</key><dict>
+          <key>bundle-identifier</key><string>${BID}</string>
+          <key>bundle-version</key><string>${VER}</string>
+          <key>kind</key><string>software</string>
+          <key>title</key><string>AZAWhats</string>
+          </dict></dict></array></dict></plist>
+          EOF
+          rm -f cert.p12 prov.mobileprovision
+          ls -la dist
+
       - name: Subir artefactos
         uses: actions/upload-artifact@v4
         with:
           name: AZAWhats
           path: dist/*
 
-      - name: Publicar Release (para que la app lo detecte y descargue)
+      - name: Publicar Release (la app lo detecta y actualiza)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: b${{ github.run_number }}
