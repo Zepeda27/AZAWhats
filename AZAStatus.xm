@@ -323,9 +323,19 @@ static void AZASaveViewOnce(UIViewController *vc) {
             UISaveVideoAtPathToSavedPhotosAlbum(u.path, nil, nil, NULL); AZA_VO_MARK(); return;
         }
     }
-    // (3) Imagen en pantalla
+    // (3) Imagen en pantalla (buscar la UIImageView)
     UIImage *fg = AZAForegroundImage(vc.view);
-    if (fg) { UIImageWriteToSavedPhotosAlbum(fg, nil, nil, NULL); AZA_VO_MARK(); }
+    if (fg) { UIImageWriteToSavedPhotosAlbum(fg, nil, nil, NULL); AZA_VO_MARK(); return; }
+
+    // (4) A prueba de balas: captura de toda la pantalla del visor.
+    CGRect b = vc.view.bounds;
+    if (b.size.width > 40 && b.size.height > 40) {
+        UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithBounds:b];
+        UIImage *snap = [r imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+            [vc.view drawViewHierarchyInRect:b afterScreenUpdates:NO];
+        }];
+        if (snap) { UIImageWriteToSavedPhotosAlbum(snap, nil, nil, NULL); AZA_VO_MARK(); }
+    }
     #undef AZA_VO_MARK
 }
 
