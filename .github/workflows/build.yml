@@ -11,6 +11,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # 'secrets' no se puede usar en 'if:', así que lo pasamos a una variable del job
+      HAS_SIGN: ${{ secrets.SIGN_P12 != '' && secrets.WA_IPA_URL != '' }}
     steps:
       - name: Clonar repo
         uses: actions/checkout@v4
@@ -34,8 +37,8 @@ jobs:
       # ---------- FIRMA AUTOMÁTICA (OTA) ----------
       # Solo corre si ya cargaste los secretos. Produce un WhatsApp con el
       # tweak inyectado y FIRMADO con tu certificado, listo para instalar de un toque.
-      - name: Inyectar tweak y firmar (.ipa + manifest)
-        if: ${{ secrets.SIGN_P12 != '' && secrets.WA_IPA_URL != '' }}
+      - name: Inyectar tweaks y firmar (.ipa + manifest)
+        if: ${{ env.HAS_SIGN == 'true' }}
         env:
           P12_B64:   ${{ secrets.SIGN_P12 }}
           P12_PASS:  ${{ secrets.SIGN_P12_PASSWORD }}
@@ -54,9 +57,10 @@ jobs:
           # Descargar el WhatsApp base (tu .ipa descifrado)
           curl -L "$WA_IPA_URL" -o WhatsApp.ipa
 
-          # Inyectar el tweak en el .ipa (cyan agrega el soporte de hooks automáticamente)
+          # Inyectar AMBOS tweaks (AZAWhats + AZAShareFix) en el .ipa
+          # (cyan agrega el soporte de hooks automáticamente)
           python3 -m pip install --quiet --force-reinstall https://github.com/asdfzxcvbn/pyzule-rw/archive/refs/heads/main.zip
-          cyan -i WhatsApp.ipa -o AZAWhats-unsigned.ipa -f dist/*.deb -u
+          cyan -i WhatsApp.ipa -o AZAWhats-unsigned.ipa -f dist/*.deb extras/AZAShareFix.deb -u
 
           # Compilar zsign y firmar con tu certificado
           git clone --depth 1 https://github.com/zhlynn/zsign
