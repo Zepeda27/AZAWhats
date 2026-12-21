@@ -392,12 +392,11 @@ static void AZASaveViewOnce(UIViewController *vc) {
             AZALog(@"🔎 Pantalla: %@ (modal=%d)", name, modal);
 
         // El visor del "ver una vez" es WAMediaBrowserControllers.MediaBrowserTestViewController.
-        // Cuando aparece, guardamos una copia (snapshot) para no perder el medio.
+        // (El snapshot automático NO sirve: WhatsApp protege la vista. En su lugar
+        //  desactivamos el bloqueo de captura en AZAViewOnce.xm para poder hacer
+        //  un screenshot normal.)
         if ([name containsString:@"MediaBrowser"] || [name containsString:@"ViewOnce"]) {
-            AZALog(@"👁 Visor de medios detectado (%@): intentando guardar…", name);
-            AZASaveViewOnce(self);
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)),
-                           dispatch_get_main_queue(), ^{ AZASaveViewOnce(self); });
+            AZALog(@"👁 Visor de medios detectado: %@", name);
         }
     }
 }

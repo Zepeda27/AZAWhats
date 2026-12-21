@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 
 // =====================================================================
 // AZAWhats — "Ver una vez" sin límite
@@ -19,6 +20,10 @@ static BOOL AZAVO(void) { return [[NSUserDefaults standardUserDefaults] boolForK
 @interface WARemoveExpiredEphemeralMessagesTask : NSObject
 @end
 @interface WAMessageContextMenuActionsControl : NSObject
+@end
+@interface WAMediaBrowserViewController : UIViewController
+@end
+@interface WAGenericMediaBrowserViewController : UIViewController
 @end
 
 %hook WAMessageAttachments
@@ -65,5 +70,26 @@ static BOOL AZAVO(void) { return [[NSUserDefaults standardUserDefaults] boolForK
 - (BOOL)canShowViewOnceData {
     if (AZAVO()) return YES;
     return %orig;
+}
+%end
+
+// DESACTIVAR el bloqueo de captura: cuando hacés un screenshot del "ver una vez",
+// WhatsApp detecta y esconde la foto mostrando "Captura bloqueada". Si ignoramos
+// ese aviso, la foto NO se esconde → el screenshot normal queda con la foto real.
+%hook WAMediaBrowserViewController
+- (void)userDidTakeScreenshot:(id)arg {
+    if (AZAVO()) { return; }   // no esconder la foto, no avisar al remitente
+    %orig;
+}
+%end
+
+%hook WAGenericMediaBrowserViewController
+- (void)userDidTakeScreenshot:(id)arg {
+    if (AZAVO()) { return; }
+    %orig;
+}
+- (void)verifyScreenshotProtection {
+    if (AZAVO()) { return; }
+    %orig;
 }
 %end
