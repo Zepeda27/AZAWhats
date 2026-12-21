@@ -76,6 +76,16 @@ jobs:
           python3 -m pip install --quiet lief
           mkdir -p rp && (cd rp && unzip -qo ../AZAWhats-unsigned.ipa)
           APP="$(ls -d rp/Payload/*.app | head -1)"
+          # Reemplazar el ElleKit de cyan por el de AZASing (el que SÍ funciona).
+          for FW in "$APP"/Frameworks/CydiaSubstrate.framework "$APP"/Frameworks/*ellekit* "$APP"/Frameworks/*Substrate*; do
+            [ -e "$FW" ] || continue
+            if [ -d "$FW" ]; then
+              BIN="$FW/$(basename "${FW%.framework}")"
+              [ -f "$BIN" ] && cp "$GITHUB_WORKSPACE/extras/libellekit.dylib" "$BIN" && echo "ElleKit AZASing -> $BIN"
+            else
+              cp "$GITHUB_WORKSPACE/extras/libellekit.dylib" "$FW" && echo "ElleKit AZASing -> $FW"
+            fi
+          done
           python3 "$GITHUB_WORKSPACE/ci/fix_deps.py" "$APP"
           # --- ShareFix desactivado para diagnóstico ---
           # SF="$(find sf -name 'AZAShareFix.dylib' | head -1)"
