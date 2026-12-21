@@ -71,34 +71,14 @@ jobs:
           python3 -m pip install --quiet --force-reinstall https://github.com/asdfzxcvbn/pyzule-rw/archive/refs/heads/main.zip
           cyan -i WhatsApp.ipa -o AZAWhats-unsigned.ipa -f dist/*.deb -u
 
-          # 2) Inyectar AZAShareFix en la EXTENSIÓN de Compartir (appex), no en el app principal
-          sudo apt-get install -y -qq llvm
+          # 2) Inyectar AZAShareFix en la EXTENSIÓN de Compartir (appex) usando LIEF
+          python3 -m pip install --quiet lief
           mkdir -p sf && (cd sf && ar x "$GITHUB_WORKSPACE/extras/AZAShareFix.deb" && \
             { tar --lzma -xf data.tar.lzma 2>/dev/null || xz -dcF lzma data.tar.lzma | tar x; })
           SF="$(find sf -name 'AZAShareFix.dylib' | head -1)"
-          # insert_dylib se compila con los headers del SDK que trae Theos
-          git clone --depth 1 https://github.com/Tyilo/insert_dylib
-          SDK="$(ls -d $THEOS/sdks/iPhoneOS*.sdk 2>/dev/null | head -1)"
-          clang -o insert_dylib_bin insert_dylib/insert_dylib/main.c -isysroot "$SDK" -Wno-everything
           mkdir -p rp && (cd rp && unzip -qo ../AZAWhats-unsigned.ipa)
           APP="$(ls -d rp/Payload/*.app | head -1)"
-          SUB="$(find "$APP/Frameworks" \( -iname 'CydiaSubstrate*' -o -iname 'ellekit*' \) 2>/dev/null | head -1)"
-          for ext in "$APP"/PlugIns/*.appex; do
-            [ -d "$ext" ] || continue
-            PID="$(python3 -c "import plistlib;d=plistlib.load(open('$ext/Info.plist','rb'));print(d.get('NSExtension',{}).get('NSExtensionPointIdentifier',''))" 2>/dev/null || true)"
-            if [ "$PID" = "com.apple.share-services" ]; then
-              echo ">> Inyectando ShareFix en: $ext"
-              mkdir -p "$ext/Frameworks"
-              cp "$SF" "$ext/Frameworks/AZAShareFix.dylib"
-              # apuntar su dependencia de CydiaSubstrate al framework dentro de la appex
-              llvm-install-name-tool -change /Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate \
-                @executable_path/Frameworks/CydiaSubstrate.framework/CydiaSubstrate \
-                "$ext/Frameworks/AZAShareFix.dylib" 2>/dev/null || true
-              [ -n "$SUB" ] && cp -R "$SUB" "$ext/Frameworks/" 2>/dev/null || true
-              EXE="$ext/$(python3 -c "import plistlib;print(plistlib.load(open('$ext/Info.plist','rb'))['CFBundleExecutable'])")"
-              ./insert_dylib_bin --inplace --all-yes @executable_path/Frameworks/AZAShareFix.dylib "$EXE" || true
-            fi
-          done
+          python3 "$GITHUB_WORKSPACE/ci/inject_sharefix.py" "$APP" "$SF"
           (cd rp && zip -qry ../AZAWhats-unsigned.ipa Payload)
 
           # Compilar zsign y firmar con tu certificado
