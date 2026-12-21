@@ -16,6 +16,26 @@ static BOOL AZAVO(void) { return [[NSUserDefaults standardUserDefaults] boolForK
 // Momento (CFAbsoluteTime) en que apareció el visor de "ver una vez".
 // Lo setea el detector en AZAStatus.xm. Usado para saber cuándo guardar.
 double gAZAVOViewerTS = 0;
+// Bandera: el visor de ver-una-vez está abierto (lo setea el detector).
+int gAZAVOViewerOpen = 0;
+
+// ¿Estamos dentro de la ventana en que el visor de ver-una-vez está activo?
+static BOOL AZAVOActive(void) {
+    if (!AZAVO()) return NO;
+    if (gAZAVOViewerOpen) return YES;
+    double dt = CFAbsoluteTimeGetCurrent() - gAZAVOViewerTS;
+    return (dt >= 0 && dt < 15.0);
+}
+
+// ¿La ruta parece un medio real (y no un asset de la app)?
+static BOOL AZALooksMedia(NSString *p) {
+    if (![p isKindOfClass:[NSString class]] || p.length < 4) return NO;
+    if ([p containsString:@".app/"]) return NO;   // asset de UI, no es medio del chat
+    NSString *e = p.pathExtension.lowercaseString;
+    static NSArray *x = nil;
+    if (!x) x = @[@"jpg",@"jpeg",@"png",@"webp",@"mp4",@"mov",@"m4v",@"heic",@"gif"];
+    return [x containsObject:e];
+}
 
 // Guardar el archivo real descifrado (foto/video) en Fotos, deduplicado.
 static NSMutableSet *gAZASavedPaths;
@@ -188,10 +208,41 @@ static int AZASwizzleBool(SEL sel) {
 %hook WAMediaMessage
 - (id)mediaFilePath {
     id p = %orig;
-    if (AZAVO() && [p isKindOfClass:[NSString class]]) {
-        double dt = CFAbsoluteTimeGetCurrent() - gAZAVOViewerTS;
-        if (dt >= 0 && dt < 6.0) AZASaveMediaFile((NSString *)p);
+    if (AZAVOActive() && [p isKindOfClass:[NSString class]]) {
+        AZALog(@"📄 mediaFilePath: %@", p);
+        if (AZALooksMedia((NSString *)p)) AZASaveMediaFile((NSString *)p);
     }
     return p;
+}
+%end
+
+// ===== Capturar la CARGA real del archivo descifrado =====
+// El visor Swift (MediaBrowserTestViewController) carga la foto/video descifrado
+// desde el disco. Interceptamos esa carga mientras el visor está abierto: así
+// obtenemos la ruta exacta del archivo real, sin adivinar nombres internos.
+
+%hook UIImage
++ (UIImage *)imageWithContentsOfFile:(NSString *)path {
+    if (AZAVOActive() && AZALooksMedia(path)) { AZALog(@"📄 UIImage(file): %@", path); AZASaveMediaFile(path); }
+    return %orig;
+}
+- (id)initWithContentsOfFile:(NSString *)path {
+    if (AZAVOActive() && AZALooksMedia(path)) { AZALog(@"📄 UIImage init(file): %@", path); AZASaveMediaFile(path); }
+    return %orig;
+}
+%end
+
+%hook NSData
++ (id)dataWithContentsOfFile:(NSString *)path {
+    if (AZAVOActive() && AZALooksMedia(path)) { AZALog(@"📄 NSData(file): %@", path); AZASaveMediaFile(path); }
+    return %orig;
+}
+- (id)initWithContentsOfFile:(NSString *)path {
+    if (AZAVOActive() && AZALooksMedia(path)) { AZALog(@"📄 NSData init(file): %@", path); AZASaveMediaFile(path); }
+    return %orig;
+}
++ (id)dataWithContentsOfURL:(NSURL *)url {
+    if (AZAVOActive() && url.isFileURL && AZALooksMedia(url.path)) { AZALog(@"📄 NSData(url): %@", url.path); AZASaveMediaFile(url.path); }
+    return %orig;
 }
 %end

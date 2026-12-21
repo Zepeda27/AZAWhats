@@ -395,10 +395,19 @@ static void AZASaveViewOnce(UIViewController *vc) {
         // (El snapshot automático NO sirve: WhatsApp protege la vista. En su lugar
         //  desactivamos el bloqueo de captura en AZAViewOnce.xm para poder hacer
         //  un screenshot normal.)
+        extern double gAZAVOViewerTS;
+        extern int gAZAVOViewerOpen;
         if ([name containsString:@"MediaBrowser"] || [name containsString:@"ViewOnce"]) {
-            extern double gAZAVOViewerTS;
             gAZAVOViewerTS = CFAbsoluteTimeGetCurrent();
-            AZALog(@"👁 Visor de medios detectado: %@", name);
+            gAZAVOViewerOpen = 1;
+            AZALog(@"👁 Visor de medios detectado: %@ (captura ACTIVA)", name);
+            // Cerrar la ventana de captura a los 15s por si no aparece otra pantalla.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(15.0 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{ gAZAVOViewerOpen = 0; });
+        } else if ([name hasPrefix:@"WAChat"] || [name containsString:@"TabBar"] ||
+                   [name containsString:@"Settings"]) {
+            // Volvimos al chat/lista → el visor ya se cerró.
+            gAZAVOViewerOpen = 0;
         }
     }
 }
