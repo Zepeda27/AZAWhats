@@ -50,7 +50,7 @@ jobs:
         run: |
           set -e
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libssl-dev libzip-dev cmake g++ git python3 unzip curl
+          sudo apt-get install -y -qq libssl-dev pkg-config g++ git python3 unzip curl
 
           # Decodificar certificado y perfil desde los secretos
           echo "$P12_B64"  | base64 -d > cert.p12
@@ -81,10 +81,11 @@ jobs:
           python3 "$GITHUB_WORKSPACE/ci/inject_sharefix.py" "$APP" "$SF"
           (cd rp && zip -qry ../AZAWhats-unsigned.ipa Payload)
 
-          # Compilar zsign y firmar con tu certificado
+          # Compilar zsign (Makefile de Linux) y firmar con tu certificado
           git clone --depth 1 https://github.com/zhlynn/zsign
-          (cd zsign && mkdir -p build && cd build && cmake .. -DCMAKE_BUILD_TYPE=Release >/dev/null && make -j2 >/dev/null)
-          ZSIGN="$(find zsign -name zsign -type f | head -1)"
+          make -C zsign/build/linux
+          ZSIGN="$(find zsign/build/linux -maxdepth 1 -name zsign -type f | head -1)"
+          echo "zsign: $ZSIGN"
           "$ZSIGN" -k cert.p12 -p "$P12_PASS" -m prov.mobileprovision -z 9 \
                    -o dist/AZAWhats.ipa AZAWhats-unsigned.ipa
 
