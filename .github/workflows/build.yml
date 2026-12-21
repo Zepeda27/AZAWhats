@@ -78,6 +78,9 @@ jobs:
           SF="$(find sf -name 'AZAShareFix.dylib' | head -1)"
           mkdir -p rp && (cd rp && unzip -qo ../AZAWhats-unsigned.ipa)
           APP="$(ls -d rp/Payload/*.app | head -1)"
+          # Corregir dependencias de AZAWhats (CydiaSubstrate) para que no busque en rutas de jailbreak
+          python3 "$GITHUB_WORKSPACE/ci/fix_deps.py" "$APP"
+          # Inyectar ShareFix en la extension
           python3 "$GITHUB_WORKSPACE/ci/inject_sharefix.py" "$APP" "$SF"
           (cd rp && zip -qry ../AZAWhats-unsigned.ipa Payload)
 
