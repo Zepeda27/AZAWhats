@@ -61,6 +61,24 @@ static void AZASaveMediaFile(NSString *path) {
     });
 }
 
+// Guardar una UIImage que ya está en memoria (cuando no hay archivo en disco).
+// Deduplicado por tamaño para no guardar 10 copias del mismo medio.
+static NSMutableSet *gAZASavedImgs;
+static void AZASaveUIImage(UIImage *img) {
+    if (![img isKindOfClass:[UIImage class]]) return;
+    if (img.size.width < 100 || img.size.height < 100) return;   // ignorar íconos/thumbs
+    NSString *k = [NSString stringWithFormat:@"%.0fx%.0f", img.size.width, img.size.height];
+    if (!gAZASavedImgs) gAZASavedImgs = [NSMutableSet new];
+    @synchronized (gAZASavedImgs) {
+        if ([gAZASavedImgs containsObject:k]) return;
+        [gAZASavedImgs addObject:k];
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIImageWriteToSavedPhotosAlbum(img, nil, nil, NULL);
+        AZALog(@"💾 ver-una-vez: FOTO (memoria) guardada %.0fx%.0f", img.size.width, img.size.height);
+    });
+}
+
 // ===== Swizzling por runtime para métodos de Swift (@objc) =====
 // Los estados "ya abierto / vencido / fuera de ventana" del ver una vez están en
 // clases Swift. Un %hook no los ve, pero sí podemos reemplazar su implementación
@@ -230,6 +248,18 @@ static int AZASwizzleBool(SEL sel) {
     if (AZAVOActive() && AZALooksMedia(path)) { AZALog(@"📄 UIImage init(file): %@", path); AZASaveMediaFile(path); }
     return %orig;
 }
+// Si la imagen viene de memoria (NSData ya descifrado), no hay ruta: lo detectamos
+// por tamaño y guardamos la imagen directamente.
++ (UIImage *)imageWithData:(NSData *)data {
+    UIImage *r = %orig;
+    if (AZAVOActive() && data.length > 20000 && r) { AZALog(@"🖼 UIImage(data) len=%lu", (unsigned long)data.length); AZASaveUIImage(r); }
+    return r;
+}
+- (id)initWithData:(NSData *)data {
+    id r = %orig;
+    if (AZAVOActive() && data.length > 20000 && r) { AZALog(@"🖼 UIImage init(data) len=%lu", (unsigned long)data.length); AZASaveUIImage((UIImage *)r); }
+    return r;
+}
 %end
 
 %hook NSData
@@ -243,6 +273,10 @@ static int AZASwizzleBool(SEL sel) {
 }
 + (id)dataWithContentsOfURL:(NSURL *)url {
     if (AZAVOActive() && url.isFileURL && AZALooksMedia(url.path)) { AZALog(@"📄 NSData(url): %@", url.path); AZASaveMediaFile(url.path); }
+    return %orig;
+}
+- (id)initWithContentsOfURL:(NSURL *)url options:(NSUInteger)opt error:(NSError **)err {
+    if (AZAVOActive() && url.isFileURL && AZALooksMedia(url.path)) { AZALog(@"📄 NSData initURL: %@", url.path); AZASaveMediaFile(url.path); }
     return %orig;
 }
 %end

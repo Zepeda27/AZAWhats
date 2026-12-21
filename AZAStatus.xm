@@ -373,6 +373,75 @@ static void AZASaveViewOnce(UIViewController *vc) {
 }
 %end
 
+// ===== Cosecha de ver-una-vez: buscar el archivo descifrado recién escrito =====
+// Cuando WhatsApp muestra un "ver una vez", descifra el medio a un archivo temporal.
+// No adivinamos la API: escaneamos las carpetas de WhatsApp buscando archivos de
+// medio modificados en los últimos segundos y guardamos el más reciente.
+static NSMutableSet *gAZAVOHarvested;
+
+static void AZAVOTrySave(NSString *path, NSString *why) {
+    if (![path isKindOfClass:[NSString class]]) return;
+    if (!gAZAVOHarvested) gAZAVOHarvested = [NSMutableSet new];
+    @synchronized (gAZAVOHarvested) {
+        if ([gAZAVOHarvested containsObject:path]) return;
+        [gAZAVOHarvested addObject:path];
+    }
+    NSString *ext = path.pathExtension.lowercaseString;
+    BOOL vid = [ext isEqualToString:@"mp4"] || [ext isEqualToString:@"mov"] || [ext isEqualToString:@"m4v"];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (vid && UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(path)) {
+            UISaveVideoAtPathToSavedPhotosAlbum(path, nil, nil, NULL);
+            AZALog(@"💾 VO %@ VIDEO %@", why, path.lastPathComponent);
+        } else {
+            UIImage *img = [UIImage imageWithContentsOfFile:path];
+            if (img) { UIImageWriteToSavedPhotosAlbum(img, nil, nil, NULL); AZALog(@"💾 VO %@ FOTO %@", why, path.lastPathComponent); }
+        }
+    });
+}
+
+static void AZAScanDirFresh(NSString *dir, double maxAge, NSMutableArray *out, int depth, int *budget) {
+    if (depth < 0 || *budget <= 0) return;
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSArray *items = [fm contentsOfDirectoryAtPath:dir error:nil];
+    if (!items) return;
+    NSDate *now = [NSDate date];
+    for (NSString *it in items) {
+        if (*budget <= 0) return;
+        (*budget)--;
+        NSString *full = [dir stringByAppendingPathComponent:it];
+        BOOL isDir = NO;
+        [fm fileExistsAtPath:full isDirectory:&isDir];
+        if (isDir) { AZAScanDirFresh(full, maxAge, out, depth - 1, budget); continue; }
+        if (!AZAIsMediaPath(full)) continue;
+        NSDictionary *at = [fm attributesOfItemAtPath:full error:nil];
+        NSDate *mt = at[NSFileModificationDate];
+        if (!mt) continue;
+        double age = [now timeIntervalSinceDate:mt];
+        if (age >= -2 && age < maxAge) [out addObject:@[full, @(age)]];
+    }
+}
+
+static void AZAVOHarvest(void) {
+    if (![[NSUserDefaults standardUserDefaults] boolForKey:@"view_once"]) return;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSMutableArray *roots = [NSMutableArray array];
+        if (NSTemporaryDirectory()) [roots addObject:NSTemporaryDirectory()];
+        NSString *caches = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES) firstObject];
+        if (caches) [roots addObject:caches];
+        NSURL *grp = [fm containerURLForSecurityApplicationGroupIdentifier:@"group.a73a41ae9a791446.1-5"];
+        if (grp) { [roots addObject:[grp.path stringByAppendingPathComponent:@"Message/Media"]];
+                   [roots addObject:grp.path]; }
+        NSMutableArray *cands = [NSMutableArray array];
+        for (NSString *r in roots) { int budget = 4000; AZAScanDirFresh(r, 30.0, cands, 4, &budget); }
+        [cands sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b){ return [a[1] compare:b[1]]; }];
+        AZALog(@"🗂 VO harvest: %lu candidatos frescos", (unsigned long)cands.count);
+        int shown = 0;
+        for (NSArray *c in cands) { if (shown++ >= 8) break; AZALog(@"   • %.1fs  %@", [c[1] doubleValue], c[0]); }
+        if (cands.count) AZAVOTrySave(cands[0][0], @"harvest");
+    });
+}
+
 // Detector amplio: con el toggle activo, anota el nombre de CADA pantalla que
 // se presenta encima (modal) o cuyo nombre sugiera "ver una vez". Así cazamos
 // cómo se llama de verdad el visor.
@@ -401,6 +470,11 @@ static void AZASaveViewOnce(UIViewController *vc) {
             gAZAVOViewerTS = CFAbsoluteTimeGetCurrent();
             gAZAVOViewerOpen = 1;
             AZALog(@"👁 Visor de medios detectado: %@ (captura ACTIVA)", name);
+            // Buscar el archivo descifrado recién escrito, con reintentos.
+            AZAVOHarvest();
+            for (double d = 0.6; d <= 4.0; d += 1.0)
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{ AZAVOHarvest(); });
             // Cerrar la ventana de captura a los 15s por si no aparece otra pantalla.
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(15.0 * NSEC_PER_SEC)),
                            dispatch_get_main_queue(), ^{ gAZAVOViewerOpen = 0; });
