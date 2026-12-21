@@ -327,22 +327,32 @@ static void AZASaveViewOnce(UIViewController *vc) {
             UISaveVideoAtPathToSavedPhotosAlbum(u.path, nil, nil, NULL); AZALog(@"VO ✅ guardé VIDEO en reproducción"); AZA_VO_MARK(); return;
         }
     }
-    // (3) Imagen en pantalla (buscar la UIImageView)
-    UIImage *fg = AZAForegroundImage(vc.view);
-    if (fg) { UIImageWriteToSavedPhotosAlbum(fg, nil, nil, NULL); AZALog(@"VO ✅ guardé imagen en pantalla"); AZA_VO_MARK(); return; }
+    // Encontrar la VENTANA visible (ahí sí está la foto, no en la vista del visor)
+    UIWindow *win = vc.view.window;
+    for (UIWindow *w in UIApplication.sharedApplication.windows) {
+        if (w.isKeyWindow && !w.hidden && w.bounds.size.height > 100) { win = w; break; }
+    }
+    if (!win) win = UIApplication.sharedApplication.keyWindow;
+    UIView *cap = win ?: vc.view;
 
-    // (4) A prueba de balas: captura de toda la pantalla del visor.
-    CGRect b = vc.view.bounds;
-    AZALog(@"VO (4) intento snapshot, bounds=%.0fx%.0f", b.size.width, b.size.height);
+    // (3) Imagen en pantalla: buscar la UIImageView más grande en toda la ventana
+    UIImage *fg = AZAForegroundImage(cap);
+    if (fg && fg.size.width > 60 && fg.size.height > 60) {
+        UIImageWriteToSavedPhotosAlbum(fg, nil, nil, NULL); AZALog(@"VO ✅ guardé imagen en pantalla (%.0fx%.0f)", fg.size.width, fg.size.height); AZA_VO_MARK(); return;
+    }
+
+    // (4) Captura de toda la VENTANA (fuerza un render para que la foto ya esté dibujada)
+    CGRect b = cap.bounds;
+    AZALog(@"VO (4) snapshot ventana bounds=%.0fx%.0f", b.size.width, b.size.height);
     if (b.size.width > 40 && b.size.height > 40) {
         UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithBounds:b];
         UIImage *snap = [r imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-            [vc.view drawViewHierarchyInRect:b afterScreenUpdates:NO];
+            [cap drawViewHierarchyInRect:b afterScreenUpdates:YES];
         }];
-        if (snap) { UIImageWriteToSavedPhotosAlbum(snap, nil, nil, NULL); AZALog(@"VO ✅ guardé SNAPSHOT de pantalla"); AZA_VO_MARK(); }
+        if (snap) { UIImageWriteToSavedPhotosAlbum(snap, nil, nil, NULL); AZALog(@"VO ✅ guardé SNAPSHOT de ventana"); AZA_VO_MARK(); }
         else AZALog(@"VO ❌ snapshot vacío");
     } else {
-        AZALog(@"VO ❌ nada que guardar (sin archivo, sin video, sin imagen)");
+        AZALog(@"VO ❌ nada que guardar");
     }
     #undef AZA_VO_MARK
 }
