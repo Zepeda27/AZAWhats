@@ -396,6 +396,8 @@ static void AZASaveViewOnce(UIViewController *vc) {
         //  desactivamos el bloqueo de captura en AZAViewOnce.xm para poder hacer
         //  un screenshot normal.)
         if ([name containsString:@"MediaBrowser"] || [name containsString:@"ViewOnce"]) {
+            extern double gAZAVOViewerTS;
+            gAZAVOViewerTS = CFAbsoluteTimeGetCurrent();
             AZALog(@"👁 Visor de medios detectado: %@", name);
         }
     }

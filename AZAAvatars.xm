@@ -27,6 +27,12 @@ static BOOL AZASquareOn(void) {
     return (v == nil) ? YES : [v boolValue];
 }
 
+// Registrar el default ON para que el switch del menú aparezca encendido
+// (sin esto el botón se veía apagado aunque los avatares estaban cuadrados).
+%ctor {
+    [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"square_avatars": @YES}];
+}
+
 static void AZAApplySquare(UIView *v) {
     CGFloat w = v.bounds.size.width;
     if (w < 12) return;
@@ -110,7 +116,7 @@ static void AZASquareAll(UITableViewCell *cell) {
 %hook CALayer
 
 - (void)setCornerRadius:(CGFloat)radius {
-    if (objc_getAssociatedObject(self, &kAZALayerMark)) {
+    if (AZASquareOn() && objc_getAssociatedObject(self, &kAZALayerMark)) {
         CGFloat w = self.bounds.size.width;
         if (w >= 12) { %orig(w * 0.22); return; }
     }
@@ -118,8 +124,8 @@ static void AZASquareAll(UITableViewCell *cell) {
 }
 
 - (void)setMask:(CALayer *)mask {
-    // Evitar la máscara circular en la foto marcada.
-    if (mask && objc_getAssociatedObject(self, &kAZALayerMark)) { %orig(nil); return; }
+    // Evitar la máscara circular en la foto marcada (solo si el toggle está ON).
+    if (AZASquareOn() && mask && objc_getAssociatedObject(self, &kAZALayerMark)) { %orig(nil); return; }
     %orig;
 }
 

@@ -13,6 +13,34 @@
 
 static BOOL AZAVO(void) { return [[NSUserDefaults standardUserDefaults] boolForKey:@"view_once"]; }
 
+// Momento (CFAbsoluteTime) en que apareció el visor de "ver una vez".
+// Lo setea el detector en AZAStatus.xm. Usado para saber cuándo guardar.
+double gAZAVOViewerTS = 0;
+
+// Guardar el archivo real descifrado (foto/video) en Fotos, deduplicado.
+static NSMutableSet *gAZASavedPaths;
+static void AZASaveMediaFile(NSString *path) {
+    if (![path isKindOfClass:[NSString class]] || path.length == 0) return;
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path]) return;
+    if (!gAZASavedPaths) gAZASavedPaths = [NSMutableSet new];
+    @synchronized (gAZASavedPaths) {
+        if ([gAZASavedPaths containsObject:path]) return;
+        [gAZASavedPaths addObject:path];
+    }
+    NSString *ext = path.pathExtension.lowercaseString;
+    BOOL vid = [ext isEqualToString:@"mp4"] || [ext isEqualToString:@"mov"] || [ext isEqualToString:@"m4v"];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (vid && UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(path)) {
+            UISaveVideoAtPathToSavedPhotosAlbum(path, nil, nil, NULL);
+            AZALog(@"💾 ver-una-vez: VIDEO guardado (%@)", path.lastPathComponent);
+        } else {
+            UIImage *img = [UIImage imageWithContentsOfFile:path];
+            if (img) { UIImageWriteToSavedPhotosAlbum(img, nil, nil, NULL); AZALog(@"💾 ver-una-vez: FOTO guardada (%@)", path.lastPathComponent); }
+            else AZALog(@"💾 ver-una-vez: no pude leer %@", path.lastPathComponent);
+        }
+    });
+}
+
 // ===== Swizzling por runtime para métodos de Swift (@objc) =====
 // Los estados "ya abierto / vencido / fuera de ventana" del ver una vez están en
 // clases Swift. Un %hook no los ve, pero sí podemos reemplazar su implementación
@@ -83,6 +111,9 @@ static int AZASwizzleBool(SEL sel) {
 @end
 @interface WAGenericMediaBrowserViewController : UIViewController
 @end
+@interface WAMediaMessage : NSObject
+- (id)mediaFilePath;
+@end
 
 %hook WAMessageAttachments
 - (BOOL)isViewOnce {
@@ -149,5 +180,18 @@ static int AZASwizzleBool(SEL sel) {
 - (void)verifyScreenshotProtection {
     if (AZAVO()) { return; }
     %orig;
+}
+%end
+
+// Guardar el ARCHIVO REAL del "ver una vez": cuando el visor está abierto y se
+// pide la ruta del medio descifrado, copiamos el archivo a Fotos.
+%hook WAMediaMessage
+- (id)mediaFilePath {
+    id p = %orig;
+    if (AZAVO() && [p isKindOfClass:[NSString class]]) {
+        double dt = CFAbsoluteTimeGetCurrent() - gAZAVOViewerTS;
+        if (dt >= 0 && dt < 6.0) AZASaveMediaFile((NSString *)p);
+    }
+    return p;
 }
 %end

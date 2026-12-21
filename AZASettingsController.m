@@ -136,7 +136,7 @@ static NSString *AZAIconFor(NSString *key) {
         ]),
         S(L(@"Mensajes", @"Messages"), @[
             T(L(@"Ver mensajes eliminados", @"See deleted messages"), nil, @"anti_revoke", NO),
-            T(L(@"\"Ver una vez\" sin límite", @"Unlimited view-once"), nil, @"view_once", NO),
+            T(L(@"Guardar vistas una vez", @"Save view-once"), nil, @"view_once", NO),
             T(L(@"Ocultar \"Reenviado\"", @"Hide \"Forwarded\""), nil, @"hide_forwarded", NO),
             T(L(@"Confirmar antes de llamar", @"Confirm before calling"), nil, @"confirm_call", NO),
             T(L(@"Programar mensajes", @"Schedule messages"), nil, @"schedule_msg", NO),
@@ -168,6 +168,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Ocultar contenido en notificaciones", @"Hide notification content"), nil, @"hide_notif_content", NO),
         ]),
         S(L(@"Apariencia", @"Appearance"), @[
+            T(L(@"Avatares cuadrados", @"Square avatars"), nil, @"square_avatars", YES),
             B(L(@"Fuentes", @"Fonts"), @"fonts"),
             B(L(@"Tamaño de letra", @"Text size"), @"text_size"),
             B(L(@"Temas y colores", @"Themes & colors"), @"themes"),
