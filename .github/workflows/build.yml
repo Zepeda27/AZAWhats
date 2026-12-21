@@ -84,7 +84,7 @@ jobs:
           # Compilar zsign (Makefile de Linux) y firmar con tu certificado
           git clone --depth 1 https://github.com/zhlynn/zsign
           make -C zsign/build/linux
-          ZSIGN="$(find zsign/build/linux -maxdepth 1 -name zsign -type f | head -1)"
+          ZSIGN="$(find zsign -type f -name zsign | head -1)"
           echo "zsign: $ZSIGN"
           "$ZSIGN" -k cert.p12 -p "$P12_PASS" -m prov.mobileprovision -z 9 \
                    -o dist/AZAWhats.ipa AZAWhats-unsigned.ipa
