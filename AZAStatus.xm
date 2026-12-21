@@ -418,7 +418,7 @@ static NSString *AZASniff(NSString *path) {
     NSData *d = [fh readDataOfLength:16];
     @try { [fh closeFile]; } @catch (__unused NSException *e) {}
     if (d.length < 12) return nil;
-    const unsigned char *b = d.bytes;
+    const unsigned char *b = (const unsigned char *)d.bytes;
     if (b[0]==0xFF && b[1]==0xD8 && b[2]==0xFF) return @"jpg";
     if (b[0]==0x89 && b[1]==0x50 && b[2]==0x4E && b[3]==0x47) return @"png";
     if (b[0]==0x47 && b[1]==0x49 && b[2]==0x46) return @"gif";
