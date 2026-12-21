@@ -3,6 +3,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <objc/runtime.h>
 #import "AZALog.h"
+#import "AZAVersion.h"
 
 // =====================================================================
 // AZAWhats — Descarga de estados
@@ -363,16 +364,29 @@ static void AZASaveViewOnce(UIViewController *vc) {
 }
 %end
 
-// Detector: cuando el toggle está activo, anota el nombre REAL de cualquier
-// pantalla cuyo nombre sugiera "ver una vez". Así sabemos la clase correcta.
+// Detector amplio: con el toggle activo, anota el nombre de CADA pantalla que
+// se presenta encima (modal) o cuyo nombre sugiera "ver una vez". Así cazamos
+// cómo se llama de verdad el visor.
 %hook UIViewController
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     if ([[NSUserDefaults standardUserDefaults] boolForKey:@"view_once"]) {
-        NSString *cn = [NSStringFromClass([self class]) lowercaseString];
-        if ([cn containsString:@"once"] || [cn containsString:@"ephemeral"] ||
-            [cn containsString:@"viewonce"] || [cn containsString:@"expiring"])
-            AZALog(@"🔎 Pantalla apareció: %@", NSStringFromClass([self class]));
+        NSString *name = NSStringFromClass([self class]);
+        NSString *cn = [name lowercaseString];
+        BOOL kw = [cn containsString:@"once"] || [cn containsString:@"ephemeral"] ||
+                  [cn containsString:@"viewonce"] || [cn containsString:@"expiring"] ||
+                  [cn containsString:@"media"] || [cn containsString:@"viewer"] ||
+                  [cn containsString:@"photo"] || [cn containsString:@"video"] ||
+                  [cn containsString:@"image"];
+        BOOL modal = (self.presentingViewController != nil);
+        if (kw || (modal && [name hasPrefix:@"WA"]))
+            AZALog(@"🔎 Pantalla: %@ (modal=%d)", name, modal);
     }
 }
 %end
+
+// Confirmación de arranque: deja constancia de que AZAWhats cargó y el
+// registro funciona (aparece apenas abrís WhatsApp).
+%ctor {
+    AZALog(@"✅ AZAWhats activo (build %d)", AZA_BUILD);
+}
