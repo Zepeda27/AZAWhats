@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import "AZALog.h"
 
 // =====================================================================
 // AZAWhats — "Ver una vez" sin límite
@@ -31,10 +32,11 @@ static BOOL AZARetNOorOrig(id self, SEL _cmd) {
     return NO;
 }
 
-static void AZASwizzleBool(SEL sel) {
+static int AZASwizzleBool(SEL sel) {
     unsigned int n = 0;
     Class *cls = objc_copyClassList(&n);
-    if (!cls) return;
+    if (!cls) return 0;
+    int found = 0;
     for (unsigned int i = 0; i < n; i++) {
         Class c = cls[i];
         unsigned int mc = 0;
@@ -48,6 +50,8 @@ static void AZASwizzleBool(SEL sel) {
                     NSString *k = [NSString stringWithFormat:@"%s::%s", class_getName(c), sel_getName(sel)];
                     g_origBool[k] = [NSValue valueWithPointer:(const void *)orig];
                     method_setImplementation(ms[j], (IMP)AZARetNOorOrig);
+                    found++;
+                    AZALog(@"🧩 swizzle %s en %s", sel_getName(sel), class_getName(c));
                 }
                 break;
             }
@@ -55,6 +59,7 @@ static void AZASwizzleBool(SEL sel) {
         free(ms);
     }
     free(cls);
+    return found;
 }
 
 %ctor {
