@@ -66,10 +66,10 @@ jobs:
           fi
           ls -lh WhatsApp.ipa
 
-          # 1) Inyectar AZAWhats en el WhatsApp principal
-          # (cyan agrega el soporte de hooks -ElleKit- automáticamente)
+          # 1) Inyectar AZAWhats + AZAShareFix en el WhatsApp principal
+          # (AZAShareFix va en el principal Y en la extensión, igual que AZASing)
           python3 -m pip install --quiet --force-reinstall https://github.com/asdfzxcvbn/pyzule-rw/archive/refs/heads/main.zip
-          cyan -i WhatsApp.ipa -o AZAWhats-unsigned.ipa -f dist/*.deb -u
+          cyan -i WhatsApp.ipa -o AZAWhats-unsigned.ipa -f dist/*.deb "$GITHUB_WORKSPACE/extras/AZAShareFix.deb" -u
 
           # 2) Corregir dependencias de AZAWhats (CydiaSubstrate). ShareFix DESACTIVADO
           #    temporalmente (prueba decisiva: aislar si el crash es por la inyección).
