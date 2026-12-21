@@ -93,6 +93,11 @@ jobs:
           # Compilar zsign (Makefile de Linux) y firmar con tu certificado,
           # forzando el bundle-id al que permite tu perfil (-b)
           git clone --depth 1 https://github.com/zhlynn/zsign
+          # Parche: embeber el perfil (embedded.mobileprovision) también en CADA extension,
+          # aunque el app-id del perfil no termine con el bundle id de la extension.
+          # Sin esto iOS mata la app al abrir (es lo que corrige AZASing).
+          sed -i 's/endsWith(m_pSignAsset->m_strApplicationId, strBundleId)/(IsAppExtensionPath(strFolder) || endsWith(m_pSignAsset->m_strApplicationId, strBundleId))/' zsign/src/bundle.cpp
+          grep -n "IsAppExtensionPath(strFolder) || endsWith" zsign/src/bundle.cpp || echo "AVISO: el parche no aplicó"
           make -C zsign/build/linux
           ZSIGN="$(find zsign -type f -name zsign | head -1)"
           echo "zsign: $ZSIGN"
