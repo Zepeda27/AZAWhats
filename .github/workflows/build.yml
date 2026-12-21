@@ -81,12 +81,20 @@ jobs:
           python3 "$GITHUB_WORKSPACE/ci/inject_sharefix.py" "$APP" "$SF"
           (cd rp && zip -qry ../AZAWhats-unsigned.ipa Payload)
 
-          # Compilar zsign (Makefile de Linux) y firmar con tu certificado
+          # Sacar el bundle-id permitido por tu perfil (sin el prefijo del equipo)
+          APPID="$(openssl smime -inform der -verify -noverify -in prov.mobileprovision 2>/dev/null | \
+                   python3 -c "import sys,plistlib;d=plistlib.loads(sys.stdin.buffer.read());print(d['Entitlements']['application-identifier'])")"
+          BUNDLE="${APPID#*.}"
+          echo "bundle id del perfil: $BUNDLE"
+
+          # Compilar zsign (Makefile de Linux) y firmar con tu certificado,
+          # forzando el bundle-id al que permite tu perfil (-b)
           git clone --depth 1 https://github.com/zhlynn/zsign
           make -C zsign/build/linux
           ZSIGN="$(find zsign -type f -name zsign | head -1)"
           echo "zsign: $ZSIGN"
-          "$ZSIGN" -k cert.p12 -p "$P12_PASS" -m prov.mobileprovision -z 9 \
+          if [ -n "$BUNDLE" ] && [ "$BUNDLE" != "*" ]; then BFLAG="-b $BUNDLE"; else BFLAG=""; fi
+          "$ZSIGN" -k cert.p12 -p "$P12_PASS" -m prov.mobileprovision -z 9 $BFLAG \
                    -o dist/AZAWhats.ipa AZAWhats-unsigned.ipa
 
           # Sacar bundle-id y versión del .ipa firmado, y armar el manifest.plist
