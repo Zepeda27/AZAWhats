@@ -379,26 +379,64 @@ static void AZASaveViewOnce(UIViewController *vc) {
 // medio modificados en los últimos segundos y guardamos el más reciente.
 static NSMutableSet *gAZAVOHarvested;
 
-static void AZAVOTrySave(NSString *path, NSString *why) {
+static BOOL AZAIsVidType(NSString *t);
+
+static void AZAVOTrySaveTyped(NSString *path, NSString *type, NSString *why) {
     if (![path isKindOfClass:[NSString class]]) return;
     if (!gAZAVOHarvested) gAZAVOHarvested = [NSMutableSet new];
     @synchronized (gAZAVOHarvested) {
         if ([gAZAVOHarvested containsObject:path]) return;
         [gAZAVOHarvested addObject:path];
     }
-    NSString *ext = path.pathExtension.lowercaseString;
-    BOOL vid = [ext isEqualToString:@"mp4"] || [ext isEqualToString:@"mov"] || [ext isEqualToString:@"m4v"];
+    BOOL vid = AZAIsVidType(type);
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (vid && UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(path)) {
-            UISaveVideoAtPathToSavedPhotosAlbum(path, nil, nil, NULL);
-            AZALog(@"💾 VO %@ VIDEO %@", why, path.lastPathComponent);
+        if (vid) {
+            // UISaveVideo necesita una ruta con extensión válida: copiamos a tmp.
+            NSString *dst = [NSTemporaryDirectory() stringByAppendingPathComponent:
+                             [NSString stringWithFormat:@"azavo_%u.%@", arc4random(), type]];
+            [[NSFileManager defaultManager] removeItemAtPath:dst error:nil];
+            NSError *ce = nil;
+            [[NSFileManager defaultManager] copyItemAtPath:path toPath:dst error:&ce];
+            NSString *use = (!ce && [[NSFileManager defaultManager] fileExistsAtPath:dst]) ? dst : path;
+            if (UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(use)) {
+                UISaveVideoAtPathToSavedPhotosAlbum(use, nil, nil, NULL);
+                AZALog(@"💾 VO %@ VIDEO %@", why, path.lastPathComponent);
+            } else AZALog(@"💾 VO %@ ❌ video no compatible %@", why, path.lastPathComponent);
         } else {
             UIImage *img = [UIImage imageWithContentsOfFile:path];
-            if (img) { UIImageWriteToSavedPhotosAlbum(img, nil, nil, NULL); AZALog(@"💾 VO %@ FOTO %@", why, path.lastPathComponent); }
+            if (img) { UIImageWriteToSavedPhotosAlbum(img, nil, nil, NULL); AZALog(@"💾 VO %@ FOTO %@ (%.0fx%.0f)", why, path.lastPathComponent, img.size.width, img.size.height); }
+            else AZALog(@"💾 VO %@ ❌ no pude leer %@", why, path.lastPathComponent);
         }
     });
 }
 
+// Clasificar por BYTES MÁGICOS (no por extensión, que WhatsApp no pone).
+// Devuelve "jpg"/"png"/"gif"/"webp"/"heic"/"mp4"/"mov" o nil.
+static NSString *AZASniff(NSString *path) {
+    NSFileHandle *fh = [NSFileHandle fileHandleForReadingAtPath:path];
+    if (!fh) return nil;
+    NSData *d = [fh readDataOfLength:16];
+    @try { [fh closeFile]; } @catch (__unused NSException *e) {}
+    if (d.length < 12) return nil;
+    const unsigned char *b = d.bytes;
+    if (b[0]==0xFF && b[1]==0xD8 && b[2]==0xFF) return @"jpg";
+    if (b[0]==0x89 && b[1]==0x50 && b[2]==0x4E && b[3]==0x47) return @"png";
+    if (b[0]==0x47 && b[1]==0x49 && b[2]==0x46) return @"gif";
+    if (b[0]=='R'&&b[1]=='I'&&b[2]=='F'&&b[3]=='F'&&b[8]=='W'&&b[9]=='E'&&b[10]=='B'&&b[11]=='P') return @"webp";
+    if (b[4]=='f'&&b[5]=='t'&&b[6]=='y'&&b[7]=='p') {
+        char br[5]={(char)b[8],(char)b[9],(char)b[10],(char)b[11],0};
+        NSString *brand=[NSString stringWithUTF8String:br] ?: @"";
+        if ([brand hasPrefix:@"hei"]||[brand hasPrefix:@"mif"]||[brand hasPrefix:@"msf"]) return @"heic";
+        if ([brand hasPrefix:@"qt"]) return @"mov";
+        return @"mp4";
+    }
+    return nil;
+}
+
+static BOOL AZAIsVidType(NSString *t){ return [t isEqualToString:@"mp4"]||[t isEqualToString:@"mov"]; }
+
+// Escanear buscando archivos FRESCOS reconocidos por sus bytes (sin importar el
+// nombre/extensión). Solo lee los bytes de archivos de tamaño razonable.
 static void AZAScanDirFresh(NSString *dir, double maxAge, NSMutableArray *out, int depth, int *budget) {
     if (depth < 0 || *budget <= 0) return;
     NSFileManager *fm = [NSFileManager defaultManager];
@@ -412,12 +450,17 @@ static void AZAScanDirFresh(NSString *dir, double maxAge, NSMutableArray *out, i
         BOOL isDir = NO;
         [fm fileExistsAtPath:full isDirectory:&isDir];
         if (isDir) { AZAScanDirFresh(full, maxAge, out, depth - 1, budget); continue; }
-        if (!AZAIsMediaPath(full)) continue;
         NSDictionary *at = [fm attributesOfItemAtPath:full error:nil];
+        if (!at) continue;
+        unsigned long long sz = [at[NSFileSize] unsignedLongLongValue];
+        if (sz < 6000) continue;                       // muy chico para ser foto/video
         NSDate *mt = at[NSFileModificationDate];
         if (!mt) continue;
         double age = [now timeIntervalSinceDate:mt];
-        if (age >= -2 && age < maxAge) [out addObject:@[full, @(age)]];
+        if (age < -3 || age >= maxAge) continue;        // no es reciente
+        NSString *type = AZASniff(full);
+        if (!type) continue;                            // no es un medio reconocido
+        [out addObject:@[full, @(age), type, @(sz)]];
     }
 }
 
@@ -427,18 +470,22 @@ static void AZAVOHarvest(void) {
         NSFileManager *fm = [NSFileManager defaultManager];
         NSMutableArray *roots = [NSMutableArray array];
         if (NSTemporaryDirectory()) [roots addObject:NSTemporaryDirectory()];
-        NSString *caches = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES) firstObject];
-        if (caches) [roots addObject:caches];
+        NSString *home = NSHomeDirectory();
+        if (home) [roots addObject:home];              // todo el contenedor de la app
         NSURL *grp = [fm containerURLForSecurityApplicationGroupIdentifier:@"group.a73a41ae9a791446.1-5"];
-        if (grp) { [roots addObject:[grp.path stringByAppendingPathComponent:@"Message/Media"]];
-                   [roots addObject:grp.path]; }
+        AZALog(@"🗂 grupo=%@", grp ? grp.path.lastPathComponent : @"NIL");
+        if (grp) [roots addObject:grp.path];
         NSMutableArray *cands = [NSMutableArray array];
-        for (NSString *r in roots) { int budget = 4000; AZAScanDirFresh(r, 30.0, cands, 4, &budget); }
+        for (NSString *r in roots) { int budget = 12000; AZAScanDirFresh(r, 40.0, cands, 6, &budget); }
         [cands sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b){ return [a[1] compare:b[1]]; }];
         AZALog(@"🗂 VO harvest: %lu candidatos frescos", (unsigned long)cands.count);
         int shown = 0;
-        for (NSArray *c in cands) { if (shown++ >= 8) break; AZALog(@"   • %.1fs  %@", [c[1] doubleValue], c[0]); }
-        if (cands.count) AZAVOTrySave(cands[0][0], @"harvest");
+        for (NSArray *c in cands) { if (shown++ >= 10) break;
+            AZALog(@"   • %.1fs %@ %lluKB  %@", [c[1] doubleValue], c[2], [c[3] unsignedLongLongValue]/1024, c[0]); }
+        if (cands.count) {
+            NSArray *best = cands[0];
+            AZAVOTrySaveTyped(best[0], best[2], @"harvest");
+        }
     });
 }
 
