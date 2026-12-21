@@ -31,41 +31,22 @@ static BOOL AZAHidden(const char *n) {
 }
 
 // ---- originales guardados (los rellena fishhook) ----
-static uint32_t (*o_count)(void) = NULL;
 static const char * (*o_name)(uint32_t) = NULL;
-static const struct mach_header * (*o_header)(uint32_t) = NULL;
-static intptr_t (*o_slide)(uint32_t) = NULL;
 
-// índice visible -> índice real (saltando las imágenes escondidas)
-static uint32_t AZARealIndex(uint32_t vis) {
-    if (!o_count || !o_name) return vis;
-    uint32_t total = o_count(), seen = 0;
-    for (uint32_t i = 0; i < total; i++) {
-        if (AZAHidden(o_name(i))) continue;
-        if (seen == vis) return i;
-        seen++;
-    }
-    return vis;
-}
+// Nombre benigno para las imágenes del tweak (lo que lee la detección de
+// WhatsApp). Vacío = no coincide con ningún patrón de tweak, y es inofensivo.
+static const char *AZA_FAKE = "";
 
-static uint32_t h_count(void) {
-    if (!o_count) return 0;
-    if (!gGhost) return o_count();
-    uint32_t total = o_count(), hid = 0;
-    for (uint32_t i = 0; i < total; i++) if (AZAHidden(o_name(i))) hid++;
-    return total - hid;
-}
+// IMPORTANTE: NO tocamos _dyld_image_count / _header / _slide ni remapeamos
+// índices. El runtime de ObjC/Swift usa esas funciones para cargar clases;
+// si cambiamos el conteo o los índices, recibe una imagen equivocada y crashea
+// (p.ej. al cargar la tabla de países en el registro). Solo enmascaramos el
+// NOMBRE de las imágenes del tweak, manteniendo el índice real intacto.
 static const char * h_name(uint32_t i) {
     if (!o_name) return NULL;
-    return gGhost ? o_name(AZARealIndex(i)) : o_name(i);
-}
-static const struct mach_header * h_header(uint32_t i) {
-    if (!o_header) return NULL;
-    return gGhost ? o_header(AZARealIndex(i)) : o_header(i);
-}
-static intptr_t h_slide(uint32_t i) {
-    if (!o_slide) return 0;
-    return gGhost ? o_slide(AZARealIndex(i)) : o_slide(i);
+    const char *n = o_name(i);
+    if (gGhost && AZAHidden(n)) return AZA_FAKE;   // esconder solo el nombre
+    return n;
 }
 
 %ctor {
@@ -73,11 +54,8 @@ static intptr_t h_slide(uint32_t i) {
     id v = [[NSUserDefaults standardUserDefaults] objectForKey:@"antidetect"];
     gGhost = (v == nil) ? YES : [v boolValue];
 
-    struct rebinding r[4] = {
-        { "_dyld_image_count",            (void *)h_count,  (void **)&o_count  },
-        { "_dyld_get_image_name",         (void *)h_name,   (void **)&o_name   },
-        { "_dyld_get_image_header",       (void *)h_header, (void **)&o_header },
-        { "_dyld_get_image_vmaddr_slide", (void *)h_slide,  (void **)&o_slide  },
+    struct rebinding r[1] = {
+        { "_dyld_get_image_name", (void *)h_name, (void **)&o_name },
     };
-    rebind_symbols(r, 4);
+    rebind_symbols(r, 1);
 }
