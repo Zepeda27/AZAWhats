@@ -71,17 +71,15 @@ jobs:
           python3 -m pip install --quiet --force-reinstall https://github.com/asdfzxcvbn/pyzule-rw/archive/refs/heads/main.zip
           cyan -i WhatsApp.ipa -o AZAWhats-unsigned.ipa -f dist/*.deb -u
 
-          # 2) Inyectar AZAShareFix en la EXTENSIÓN de Compartir (appex) usando LIEF
+          # 2) Corregir dependencias de AZAWhats (CydiaSubstrate). ShareFix DESACTIVADO
+          #    temporalmente (prueba decisiva: aislar si el crash es por la inyección).
           python3 -m pip install --quiet lief
-          mkdir -p sf && (cd sf && ar x "$GITHUB_WORKSPACE/extras/AZAShareFix.deb" && \
-            { tar --lzma -xf data.tar.lzma 2>/dev/null || xz -dcF lzma data.tar.lzma | tar x; })
-          SF="$(find sf -name 'AZAShareFix.dylib' | head -1)"
           mkdir -p rp && (cd rp && unzip -qo ../AZAWhats-unsigned.ipa)
           APP="$(ls -d rp/Payload/*.app | head -1)"
-          # Corregir dependencias de AZAWhats (CydiaSubstrate) para que no busque en rutas de jailbreak
           python3 "$GITHUB_WORKSPACE/ci/fix_deps.py" "$APP"
-          # Inyectar ShareFix en la extension
-          python3 "$GITHUB_WORKSPACE/ci/inject_sharefix.py" "$APP" "$SF"
+          # --- ShareFix desactivado para diagnóstico ---
+          # SF="$(find sf -name 'AZAShareFix.dylib' | head -1)"
+          # python3 "$GITHUB_WORKSPACE/ci/inject_sharefix.py" "$APP" "$SF"
           (cd rp && zip -qry ../AZAWhats-unsigned.ipa Payload)
 
           # Sacar el bundle-id permitido por tu perfil (sin el prefijo del equipo)
