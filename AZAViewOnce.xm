@@ -46,7 +46,7 @@ static void AZASwizzleBool(SEL sel) {
                 if (enc && (enc[0] == 'c' || enc[0] == 'B')) {   // devuelve BOOL
                     IMP orig = method_getImplementation(ms[j]);
                     NSString *k = [NSString stringWithFormat:@"%s::%s", class_getName(c), sel_getName(sel)];
-                    g_origBool[k] = [NSValue valueWithPointer:orig];
+                    g_origBool[k] = [NSValue valueWithPointer:(const void *)orig];
                     method_setImplementation(ms[j], (IMP)AZARetNOorOrig);
                 }
                 break;
