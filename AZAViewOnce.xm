@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
 
 // =====================================================================
 // AZAWhats — "Ver una vez" sin límite
@@ -10,6 +11,58 @@
 // =====================================================================
 
 static BOOL AZAVO(void) { return [[NSUserDefaults standardUserDefaults] boolForKey:@"view_once"]; }
+
+// ===== Swizzling por runtime para métodos de Swift (@objc) =====
+// Los estados "ya abierto / vencido / fuera de ventana" del ver una vez están en
+// clases Swift. Un %hook no los ve, pero sí podemos reemplazar su implementación
+// en runtime: buscamos TODA clase que implemente el selector y devolvemos NO
+// (cuando la llave está ON), o el valor original si está OFF.
+static NSMutableDictionary<NSString *, NSValue *> *g_origBool;
+
+static BOOL AZARetNOorOrig(id self, SEL _cmd) {
+    if (AZAVO()) return NO;
+    Class c = object_getClass(self);
+    while (c) {
+        NSString *k = [NSString stringWithFormat:@"%s::%s", class_getName(c), sel_getName(_cmd)];
+        NSValue *v = g_origBool[k];
+        if (v) { BOOL (*o)(id, SEL) = (BOOL (*)(id, SEL))[v pointerValue]; return o(self, _cmd); }
+        c = class_getSuperclass(c);
+    }
+    return NO;
+}
+
+static void AZASwizzleBool(SEL sel) {
+    unsigned int n = 0;
+    Class *cls = objc_copyClassList(&n);
+    if (!cls) return;
+    for (unsigned int i = 0; i < n; i++) {
+        Class c = cls[i];
+        unsigned int mc = 0;
+        Method *ms = class_copyMethodList(c, &mc);
+        if (!ms) continue;
+        for (unsigned int j = 0; j < mc; j++) {
+            if (method_getName(ms[j]) == sel) {
+                const char *enc = method_getTypeEncoding(ms[j]);
+                if (enc && (enc[0] == 'c' || enc[0] == 'B')) {   // devuelve BOOL
+                    IMP orig = method_getImplementation(ms[j]);
+                    NSString *k = [NSString stringWithFormat:@"%s::%s", class_getName(c), sel_getName(sel)];
+                    g_origBool[k] = [NSValue valueWithPointer:orig];
+                    method_setImplementation(ms[j], (IMP)AZARetNOorOrig);
+                }
+                break;
+            }
+        }
+        free(ms);
+    }
+    free(cls);
+}
+
+%ctor {
+    g_origBool = [NSMutableDictionary new];
+    AZASwizzleBool(@selector(isViewOnceOpened));
+    AZASwizzleBool(@selector(isViewOnceExpired));
+    AZASwizzleBool(@selector(isPastViewOnceWindow));
+}
 
 @interface WAMessageAttachments : NSObject
 @end
