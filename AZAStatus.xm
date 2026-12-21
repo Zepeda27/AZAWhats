@@ -329,10 +329,9 @@ static void AZASaveViewOnce(UIViewController *vc) {
     }
     // Encontrar la VENTANA visible (ahí sí está la foto, no en la vista del visor)
     UIWindow *win = vc.view.window;
-    for (UIWindow *w in UIApplication.sharedApplication.windows) {
-        if (w.isKeyWindow && !w.hidden && w.bounds.size.height > 100) { win = w; break; }
+    if (!win) for (UIWindow *w in UIApplication.sharedApplication.windows) {
+        if (!w.hidden && w.bounds.size.height > 100) { win = w; if (w.isKeyWindow) break; }
     }
-    if (!win) win = UIApplication.sharedApplication.keyWindow;
     UIView *cap = win ?: vc.view;
 
     // (3) Imagen en pantalla: buscar la UIImageView más grande en toda la ventana

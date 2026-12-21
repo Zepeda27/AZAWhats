@@ -16,6 +16,10 @@ static BOOL AZAVO(void) { return [[NSUserDefaults standardUserDefaults] boolForK
 @end
 @interface XMPPConnectionMain : NSObject
 @end
+@interface WARemoveExpiredEphemeralMessagesTask : NSObject
+@end
+@interface WAMessageContextMenuActionsControl : NSObject
+@end
 
 %hook WAMessageAttachments
 - (BOOL)isViewOnce {
@@ -44,5 +48,22 @@ static BOOL AZAVO(void) { return [[NSUserDefaults standardUserDefaults] boolForK
 - (void)sendPlayedReceiptsForMessages:(id)messages {
     if (AZAVO()) return;
     %orig;
+}
+%end
+
+// Bloquear la LIMPIEZA/BORRADO del contenido "ver una vez" después de verlo,
+// para que el archivo no se elimine y se pueda volver a ver.
+%hook WARemoveExpiredEphemeralMessagesTask
+- (void)clearSomeViewOnceContentPastItsViewingWindowInContext:(id)ctx {
+    if (AZAVO()) { return; }
+    %orig;
+}
+%end
+
+// Permitir mostrar el contenido "ver una vez" (reabrir).
+%hook WAMessageContextMenuActionsControl
+- (BOOL)canShowViewOnceData {
+    if (AZAVO()) return YES;
+    return %orig;
 }
 %end
