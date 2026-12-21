@@ -387,6 +387,5 @@ static void AZASaveViewOnce(UIViewController *vc) {
 
 // Confirmación de arranque: deja constancia de que AZAWhats cargó y el
 // registro funciona (aparece apenas abrís WhatsApp).
-%ctor {
-    AZALog(@"✅ AZAWhats activo (build %d)", AZA_BUILD);
-}
+// DIAGNÓSTICO build 79: log de arranque desactivado
+// %ctor { AZALog(@"✅ AZAWhats activo (build %d)", AZA_BUILD); }

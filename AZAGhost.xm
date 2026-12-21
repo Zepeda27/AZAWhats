@@ -50,12 +50,7 @@ static const char * h_name(uint32_t i) {
 }
 
 %ctor {
-    // Leer el flag una vez (default ON si la clave no existe todavía).
-    id v = [[NSUserDefaults standardUserDefaults] objectForKey:@"antidetect"];
-    gGhost = (v == nil) ? YES : [v boolValue];
-
-    struct rebinding r[1] = {
-        { "_dyld_get_image_name", (void *)h_name, (void **)&o_name },
-    };
-    rebind_symbols(r, 1);
+    // === DIAGNÓSTICO build 79: AZAGhost APAGADO por completo ===
+    // No rebind_symbols. Si WhatsApp abre con esto, el crash era de AZAGhost.
+    (void)gGhost; (void)o_name; (void)h_name; (void)AZAHidden; (void)AZA_FAKE;
 }
