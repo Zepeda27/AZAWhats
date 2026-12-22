@@ -248,7 +248,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Guardar estados vencidos", @"Keep expired status"), nil, @"status_keep", NO),
             T(L(@"Anillo de estado", @"Status ring"), nil, @"status_ring", NO),
             T(L(@"Novedades en cuadrícula", @"Status grid"), L(@"Tarjetas de tres en tres, hacia abajo", @"Cards in rows of three"), @"status_grid", NO),
-            T(L(@"Estados arriba en Chats", @"Status above Chats"), nil, @"status_tray", NO),
+            T(L(@"Estados arriba en Chats", @"Status above Chats"), L(@"Cuadritos encima de tus chats", @"Small cards above your chats"), @"status_tray", NO),
         ]),
         S(L(@"Mensajes", @"Messages"), @"message", @[
             T(L(@"Ver mensajes eliminados", @"See deleted messages"), nil, @"anti_revoke", NO),
@@ -505,6 +505,10 @@ static NSDate *gDeclinedAt = nil;
     if ([row.key isEqualToString:@"status_grid"]) {
         [self alert:nil message:[AZATheme t:@"Cierra WhatsApp por completo y vuelve a abrirlo para ver el cambio en Novedades."
                                          en:@"Fully close WhatsApp and open it again to see the change in Updates."]];
+    }
+    if ([row.key isEqualToString:@"status_tray"]) {
+        [self alert:nil message:[AZATheme t:@"Cierra WhatsApp por completo y vuelve a abrirlo para ver el cambio en Chats."
+                                         en:@"Fully close WhatsApp and open it again to see the change in Chats."]];
     }
     if ([row.key isEqualToString:@"ghost_mode"]) {
         // después de la animación del interruptor
