@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import "AZALog.h"
 
 // =====================================================================
@@ -125,6 +126,14 @@ static void AZASwizzleCreateDummy(void) {
 static BOOL (*gAZAOrigTooOld)(id, SEL, id, id) = NULL;
 
 static BOOL AZATooOldRepl(id self, SEL _cmd, id a, id b) {
+    // "Guardar estados borrados" también vale para la copia del estado en los chats
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"save_deleted_status"]) {
+        SEL st = NSSelectorFromString(@"isStatusMessage"), me = NSSelectorFromString(@"isFromMe");
+        if ([a respondsToSelector:st] && [a respondsToSelector:me]) {
+            BOOL (*ask)(id, SEL) = (BOOL (*)(id, SEL))objc_msgSend;
+            if (ask(a, st) && !ask(a, me)) return YES;
+        }
+    }
     if (AZAAntiRevokeOn()) {
         static double last = 0;
         double now = CFAbsoluteTimeGetCurrent();

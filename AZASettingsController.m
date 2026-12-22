@@ -153,7 +153,12 @@ static AZARow *B(NSString *title, NSString *key) {
     AZARow *r = [AZARow new]; r.type = AZARowButton; r.title = title; r.key = key; return r;
 }
 static AZASection *S(NSString *header, NSString *icon, NSArray *rows) {
-    AZASection *s = [AZASection new]; s.header = header; s.icon = icon; s.rows = rows; return s;
+    AZASection *s = [AZASection new]; s.header = header; s.icon = icon;
+    // Primero lo que ya funciona; lo pendiente, al final
+    NSMutableArray *ready = [NSMutableArray array], *pending = [NSMutableArray array];
+    for (AZARow *r in rows) [(AZAPending(r.key) ? pending : ready) addObject:r];
+    s.rows = [ready arrayByAddingObjectsFromArray:pending];
+    return s;
 }
 
 // Icono (SF Symbol) por fila
@@ -178,7 +183,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"unlimited_forward": @"arrow.up.right", @"chat_stats": @"chart.bar",
             @"search_by_date": @"calendar.badge.clock", @"self_destruct": @"timer",
             // Multimedia
-            @"original_quality": @"photo", @"audio_speed": @"gauge",
+            @"always_hd": @"photo", @"audio_speed": @"gauge",
             @"record_calls": @"recordingtape", @"file_viewer": @"folder",
             @"transcribe_audio": @"text.bubble", @"pip_video": @"pip",
             @"chat_bubble": @"bubble.left.circle",
@@ -197,7 +202,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"fake_location": @"mappin.and.ellipse", @"fake_route": @"location.north.line",
             @"saved_locations": @"bookmark", @"location_history": @"clock.arrow.circlepath",
             // Contactos
-            @"fake_contact": @"person.crop.circle.badge.questionmark", @"who_added": @"person.badge.minus",
+            @"fake_contact": @"person.crop.circle.badge.questionmark",
             // Respaldo
             @"backup_export": @"arrow.up.doc", @"backup_import": @"arrow.down.doc",
             @"backup_auto": @"externaldrive.badge.timemachine",
@@ -247,13 +252,13 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Respuestas automáticas", @"Auto replies"), nil, @"auto_reply", NO),
             T(L(@"Traductor en el chat (ES/EN)", @"In-chat translator (ES/EN)"), nil, @"translator", NO),
             T(L(@"Cápsula del tiempo", @"Time capsule"), nil, @"time_capsule", NO),
-            T(L(@"Quitar límite de reenvío", @"Remove forward limit"), nil, @"unlimited_forward", NO),
+            T(L(@"Ampliar límite de reenvío", @"Raise forward limit"), L(@"Hasta 20 chats a la vez", @"Up to 20 chats at once"), @"unlimited_forward", NO),
             B(L(@"Estadísticas del chat", @"Chat statistics"), @"chat_stats"),
             T(L(@"Buscar por fecha", @"Search by date"), nil, @"search_by_date", NO),
             T(L(@"Autodestruir sin aviso", @"Self-destruct, no notice"), nil, @"self_destruct", NO),
         ]),
         S(L(@"Multimedia", @"Media"), @"photo.on.rectangle", @[
-            T(L(@"Enviar en calidad original", @"Send in original quality"), nil, @"original_quality", NO),
+            T(L(@"Enviar siempre en HD", @"Always send in HD"), L(@"Fotos y videos", @"Photos and videos"), @"always_hd", NO),
             T(L(@"Velocidad de audios", @"Audio speed"), nil, @"audio_speed", NO),
             T(L(@"Grabar llamadas", @"Record calls"), nil, @"record_calls", NO),
             B(L(@"Visor de archivos", @"File viewer"), @"file_viewer"),
@@ -264,12 +269,12 @@ static NSString *AZAIconFor(NSString *key) {
         S(L(@"Seguridad", @"Security"), @"lock", @[
             T(L(@"Bloqueo con Face ID", @"Face ID lock"), nil, @"faceid", NO),
             T(L(@"Desenfocar al salir", @"Blur on exit"), nil, @"blur_on_exit", NO),
-            T(L(@"Bloquear capturas", @"Block screenshots"), nil, @"block_screenshots", NO),
+            T(L(@"Bloquear capturas", @"Block screenshots"), L(@"WhatsApp no sale en capturas ni grabaciones", @"WhatsApp won't show in screenshots or recordings"), @"block_screenshots", NO),
             T(L(@"Protección anti-detección", @"Anti-detection"), nil, @"antidetect", YES),
             T(L(@"Modo pánico por gesto", @"Panic gesture"), nil, @"panic_gesture", YES),
             T(L(@"Foto a quien falle el acceso", @"Photo on failed unlock"), nil, @"intruder_photo", NO),
             B(L(@"Borrado de emergencia", @"Emergency wipe"), @"emergency_wipe"),
-            T(L(@"Ocultar contenido en notificaciones", @"Hide notification content"), nil, @"hide_notif_content", NO),
+            T(L(@"Ocultar contenido en notificaciones", @"Hide notification content"), L(@"Se ve quién escribe, no el mensaje", @"Shows who, not the message"), @"hide_notif_content", NO),
         ]),
         S(L(@"Apariencia", @"Appearance"), @"paintpalette", @[
             T(L(@"Avatares cuadrados", @"Square avatars"), nil, @"square_avatars", YES),
@@ -291,7 +296,6 @@ static NSString *AZAIconFor(NSString *key) {
         ]),
         S(L(@"Contactos", @"Contacts"), @"person.crop.circle", @[
             B(L(@"Contacto falso", @"Fake contact"), @"fake_contact"),
-            B(L(@"Quién te agendó o eliminó", @"Who added / removed you"), @"who_added"),
         ]),
         S(L(@"Respaldo", @"Backup"), @"arrow.clockwise.icloud", @[
             B(L(@"Exportar respaldo", @"Export backup"), @"backup_export"),
@@ -305,7 +309,7 @@ static NSString *AZAIconFor(NSString *key) {
         S(L(@"Avanzado", @"Advanced"), @"gearshape", @[
             T(L(@"Modo en segundo plano", @"Background mode"), nil, @"background_mode", NO),
             T(L(@"Abrir links en WhatsApp", @"Open links in WhatsApp"), nil, @"open_links", YES),
-            T(L(@"Guardar estados borrados", @"Keep deleted status"), nil, @"save_deleted_status", NO),
+            T(L(@"Guardar estados borrados", @"Keep deleted status"), L(@"Siguen visibles hasta que vencen", @"Stay visible until they expire"), @"save_deleted_status", NO),
             B(L(@"Escribir a número sin guardar", @"Message unsaved number"), @"write_unsaved"),
             B(L(@"Buscar actualización", @"Check for update"), @"auto_update"),
             T(L(@"Avisar de novedades al abrir", @"Notify updates on open"), nil, @"update_auto", YES),
@@ -406,7 +410,7 @@ static NSString *AZAIconFor(NSString *key) {
     cell.title.text = sec.header;
     NSInteger on = 0;
     for (AZARow *r in sec.rows)
-        if (r.type == AZARowToggle && AZAPrefOn(r.key)) on++;
+        if (r.type == AZARowToggle && !AZAPending(r.key) && AZAPrefOn(r.key)) on++;
     cell.value.text = on ? [NSString stringWithFormat:@"%ld", (long)on] : nil;
     [cell setSymbol:sec.icon];
     [cell showArrow];
@@ -423,6 +427,14 @@ static NSString *AZAIconFor(NSString *key) {
     cell.sub.hidden = (row.subtitle.length == 0);
     [cell setSymbol:AZAIconFor(row.key)];
 
+    if (AZAPending(row.key)) {
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        cell.title.textColor = [UIColor secondaryLabelColor];
+        cell.icon.tintColor = [UIColor secondaryLabelColor];
+        cell.value.font = [UIFont systemFontOfSize:13];
+        cell.value.text = [AZATheme t:@"Próximamente" en:@"Coming soon"];
+        return cell;
+    }
     if (row.type == AZARowToggle) {
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         UISwitch *sw = [UISwitch new];
@@ -453,7 +465,7 @@ static NSString *AZAIconFor(NSString *key) {
         return;
     }
     AZARow *row = [self rowAt:ip.row];
-    if (row.type != AZARowButton) return;
+    if (row.type != AZARowButton || AZAPending(row.key)) return;
     SEL sel = NSSelectorFromString(row.key);
     if ([self respondsToSelector:sel]) {
         #pragma clang diagnostic push
@@ -469,6 +481,7 @@ static NSString *AZAIconFor(NSString *key) {
     AZARow *row = [self rowAt:sw.tag];
     [[NSUserDefaults standardUserDefaults] setBool:sw.on forKey:row.key];
     [[NSUserDefaults standardUserDefaults] synchronize];
+    [[NSNotificationCenter defaultCenter] postNotificationName:kAZAPrefChanged object:row.key];
     if ([row.key isEqualToString:@"ghost_mode"]) {
         // después de la animación del interruptor
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)),
