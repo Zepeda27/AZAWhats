@@ -23,21 +23,33 @@ typedef NS_ENUM(NSInteger, AZARowType) {
 
 @interface AZASection : NSObject
 @property (nonatomic, copy) NSString *header;
+@property (nonatomic, copy) NSString *icon;      // SF Symbol en la lista principal
 @property (nonatomic, strong) NSArray<AZARow *> *rows;
 @end
 @implementation AZASection @end
 
 
+// Menú de dos niveles con el mismo controlador:
+//  - categoryIndex == NSNotFound  -> pantalla principal (lista de categorías)
+//  - categoryIndex == n           -> solo las opciones de la categoría n
 @interface AZASettingsController ()
 @property (nonatomic, strong) NSArray<AZASection *> *sections;
+@property (nonatomic) NSInteger categoryIndex;
 @end
 
 @implementation AZASettingsController
 
 - (instancetype)init {
-    if (@available(iOS 13.0, *)) return [super initWithStyle:UITableViewStyleInsetGrouped];
-    return [super initWithStyle:UITableViewStyleGrouped];
+    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {
+        _categoryIndex = NSNotFound;
+    }
+    return self;
 }
+
+- (BOOL)isRoot { return self.categoryIndex == NSNotFound; }
+
+// Opción que corresponde a una celda (solo dentro de una categoría)
+- (AZARow *)rowAt:(NSInteger)i { return self.sections[self.categoryIndex].rows[i]; }
 
 #pragma mark - Builders
 
@@ -51,8 +63,8 @@ static AZARow *T(NSString *title, NSString *sub, NSString *key, BOOL gold) {
 static AZARow *B(NSString *title, NSString *key) {
     AZARow *r = [AZARow new]; r.type = AZARowButton; r.title = title; r.key = key; return r;
 }
-static AZASection *S(NSString *header, NSArray *rows) {
-    AZASection *s = [AZASection new]; s.header = header; s.rows = rows; return s;
+static AZASection *S(NSString *header, NSString *icon, NSArray *rows) {
+    AZASection *s = [AZASection new]; s.header = header; s.icon = icon; s.rows = rows; return s;
 }
 
 // Icono (SF Symbol) por fila
@@ -91,7 +103,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"themes": @"paintpalette", @"theme_per_chat": @"paintbrush",
             @"sounds": @"speaker.wave.2", @"app_icon": @"app.badge",
             @"nav_bar": @"squares.below.rectangle", @"toggleLanguage": @"character.bubble",
-            @"block_ads": @"nosign",
+            @"block_ads": @"nosign", @"square_avatars": @"person.crop.square",
             // Ubicación
             @"fake_location": @"mappin.and.ellipse", @"fake_route": @"location.north.line",
             @"saved_locations": @"bookmark", @"location_history": @"clock.arrow.circlepath",
@@ -105,10 +117,12 @@ static NSString *AZAIconFor(NSString *key) {
             // Avanzado
             @"background_mode": @"bolt.horizontal", @"open_links": @"link",
             @"auto_update": @"arrow.triangle.2.circlepath", @"aza_news": @"megaphone",
+            @"update_auto": @"bell",
             @"write_unsaved": @"square.and.pencil", @"save_deleted_status": @"eye.trianglebadge.exclamationmark",
             // AZA
             @"openWeb": @"globe", @"openSupport": @"bubble.left", @"openCert": @"checkmark.seal",
             @"openGithub": @"chevron.left.forwardslash.chevron.right",
+            @"aza_log": @"doc.text",
         };
     });
     return m[key];
@@ -118,7 +132,7 @@ static NSString *AZAIconFor(NSString *key) {
     #define L(a,b) [AZATheme t:a en:b]
 
     self.sections = @[
-        S(L(@"Privacidad", @"Privacy"), @[
+        S(L(@"Privacidad", @"Privacy"), @"hand.raised", @[
             T(L(@"Ocultar \"escribiendo…\"", @"Hide \"typing…\""), nil, @"hide_typing", NO),
             T(L(@"Ocultar visto azul", @"Hide blue ticks"), nil, @"hide_bluetick", NO),
             T(L(@"Ocultar \"en línea\"", @"Hide \"online\""), nil, @"hide_online", NO),
@@ -127,14 +141,14 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Disponibilidad programada", @"Scheduled availability"), nil, @"scheduled_avail", NO),
             B(L(@"Excepciones por contacto", @"Per-contact exceptions"), @"exceptions"),
         ]),
-        S(L(@"Estados", @"Status"), @[
+        S(L(@"Estados", @"Status"), @"circle.dashed", @[
             T(L(@"Ver sin que se note", @"View without a trace"), nil, @"status_stealth", NO),
             T(L(@"Descargar estados", @"Download status"), nil, @"status_download", NO),
             T(L(@"Guardar estados vencidos", @"Keep expired status"), nil, @"status_keep", NO),
             T(L(@"Anillo de estado", @"Status ring"), nil, @"status_ring", NO),
             T(L(@"Novedades en cuadrícula", @"Status grid"), nil, @"status_grid", NO),
         ]),
-        S(L(@"Mensajes", @"Messages"), @[
+        S(L(@"Mensajes", @"Messages"), @"message", @[
             T(L(@"Ver mensajes eliminados", @"See deleted messages"), nil, @"anti_revoke", NO),
             T(L(@"Guardar vistas una vez", @"Save view-once"), nil, @"view_once", NO),
             T(L(@"Ocultar \"Reenviado\"", @"Hide \"Forwarded\""), nil, @"hide_forwarded", NO),
@@ -148,7 +162,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Buscar por fecha", @"Search by date"), nil, @"search_by_date", NO),
             T(L(@"Autodestruir sin aviso", @"Self-destruct, no notice"), nil, @"self_destruct", NO),
         ]),
-        S(L(@"Multimedia", @"Media"), @[
+        S(L(@"Multimedia", @"Media"), @"photo.on.rectangle", @[
             T(L(@"Enviar en calidad original", @"Send in original quality"), nil, @"original_quality", NO),
             T(L(@"Velocidad de audios", @"Audio speed"), nil, @"audio_speed", NO),
             T(L(@"Grabar llamadas", @"Record calls"), nil, @"record_calls", NO),
@@ -157,7 +171,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Video flotante (PiP)", @"Floating video (PiP)"), nil, @"pip_video", NO),
             T(L(@"Burbuja de chat flotante", @"Floating chat bubble"), nil, @"chat_bubble", NO),
         ]),
-        S(L(@"Seguridad", @"Security"), @[
+        S(L(@"Seguridad", @"Security"), @"lock", @[
             T(L(@"Bloqueo con Face ID", @"Face ID lock"), nil, @"faceid", NO),
             T(L(@"Desenfocar al salir", @"Blur on exit"), nil, @"blur_on_exit", NO),
             T(L(@"Bloquear capturas", @"Block screenshots"), nil, @"block_screenshots", NO),
@@ -167,7 +181,7 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Borrado de emergencia", @"Emergency wipe"), @"emergency_wipe"),
             T(L(@"Ocultar contenido en notificaciones", @"Hide notification content"), nil, @"hide_notif_content", NO),
         ]),
-        S(L(@"Apariencia", @"Appearance"), @[
+        S(L(@"Apariencia", @"Appearance"), @"paintpalette", @[
             T(L(@"Avatares cuadrados", @"Square avatars"), nil, @"square_avatars", YES),
             B(L(@"Fuentes", @"Fonts"), @"fonts"),
             B(L(@"Tamaño de letra", @"Text size"), @"text_size"),
@@ -179,26 +193,26 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Idioma: ", @"Language: "), @"toggleLanguage"),
             T(L(@"Bloquear anuncios de Meta", @"Block Meta ads"), nil, @"block_ads", NO),
         ]),
-        S(L(@"Ubicación", @"Location"), @[
+        S(L(@"Ubicación", @"Location"), @"location", @[
             T(L(@"Ubicación falsa fija", @"Fixed fake location"), nil, @"fake_location", NO),
             T(L(@"Ruta falsa en tiempo real", @"Live fake route"), nil, @"fake_route", NO),
             B(L(@"Ubicaciones guardadas", @"Saved locations"), @"saved_locations"),
             B(L(@"Historial de ubicaciones", @"Location history"), @"location_history"),
         ]),
-        S(L(@"Contactos", @"Contacts"), @[
+        S(L(@"Contactos", @"Contacts"), @"person.crop.circle", @[
             B(L(@"Contacto falso", @"Fake contact"), @"fake_contact"),
             B(L(@"Quién te agendó o eliminó", @"Who added / removed you"), @"who_added"),
         ]),
-        S(L(@"Respaldo", @"Backup"), @[
+        S(L(@"Respaldo", @"Backup"), @"arrow.clockwise.icloud", @[
             B(L(@"Exportar respaldo", @"Export backup"), @"backup_export"),
             B(L(@"Importar / restaurar", @"Import / restore"), @"backup_import"),
             T(L(@"Respaldo automático", @"Auto backup"), nil, @"backup_auto", NO),
         ]),
-        S(L(@"Almacenamiento", @"Storage"), @[
+        S(L(@"Almacenamiento", @"Storage"), @"internaldrive", @[
             B(L(@"Borrar caché", @"Clear cache"), @"clearCacheTapped"),
             T(L(@"Limpieza automática", @"Auto clean"), nil, @"auto_clean", YES),
         ]),
-        S(L(@"Avanzado", @"Advanced"), @[
+        S(L(@"Avanzado", @"Advanced"), @"gearshape", @[
             T(L(@"Modo en segundo plano", @"Background mode"), nil, @"background_mode", NO),
             T(L(@"Abrir links en WhatsApp", @"Open links in WhatsApp"), nil, @"open_links", YES),
             T(L(@"Guardar estados borrados", @"Keep deleted status"), nil, @"save_deleted_status", NO),
@@ -207,7 +221,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Avisar de novedades al abrir", @"Notify updates on open"), nil, @"update_auto", YES),
             B(L(@"Centro de avisos AZA", @"AZA news center"), @"aza_news"),
         ]),
-        S(@"AZA", @[
+        S(@"AZA", @"info.circle", @[
             B(L(@"Página web", @"Website"), @"openWeb"),
             B(L(@"Soporte (@Zfull27)", @"Support (@Zfull27)"), @"openSupport"),
             B(L(@"Comprar certificado (@Zfull27)", @"Buy certificate (@Zfull27)"), @"openCert"),
@@ -222,19 +236,23 @@ static NSString *AZAIconFor(NSString *key) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"AZAWhats";
     [self buildModel];
-    self.tableView.tableHeaderView = [self makeHeader];
+    [self refreshTitle];
+    if ([self isRoot]) self.tableView.tableHeaderView = [self makeHeader];
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 50;
     self.tableView.separatorInset = UIEdgeInsetsMake(0, 56, 0, 0);
-    self.tableView.sectionHeaderHeight = UITableViewAutomaticDimension;
-    self.tableView.estimatedSectionHeaderHeight = 32;
+}
+
+- (void)refreshTitle {
+    self.title = [self isRoot] ? @"AZAWhats" : self.sections[self.categoryIndex].header;
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     AZAFontsSetMenuOpen(YES);     // el menú se ve parejo, sin el tamaño custom
+    [self buildModel];            // por si cambió el idioma dentro de una categoría
+    [self refreshTitle];
     [self.tableView reloadData];
 }
 - (void)viewWillDisappear:(BOOL)animated {
@@ -246,7 +264,7 @@ static NSString *AZAIconFor(NSString *key) {
     // Aviso automático de novedades (silencioso: solo avisa si hay algo nuevo),
     // una vez por apertura y solo si el toggle está activo.
     static BOOL checkedThisOpen = NO;
-    if (!checkedThisOpen && [[NSUserDefaults standardUserDefaults] boolForKey:@"update_auto"]) {
+    if ([self isRoot] && !checkedThisOpen && [[NSUserDefaults standardUserDefaults] boolForKey:@"update_auto"]) {
         checkedThisOpen = YES;
         [self azaCheckUpdate:YES];
     }
@@ -272,35 +290,55 @@ static NSString *AZAIconFor(NSString *key) {
 
 #pragma mark - Table
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return self.sections.count; }
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return self.sections[s].rows.count; }
-- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return self.sections[s].header; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 1; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s {
+    return [self isRoot] ? self.sections.count : self.sections[self.categoryIndex].rows.count;
+}
+
+- (void)setIcon:(NSString *)sym on:(UITableViewCell *)cell {
+    if (!sym) return;
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
+    cell.imageView.image = [UIImage systemImageNamed:sym withConfiguration:cfg];
+    cell.imageView.tintColor = [AZATheme gold];
+    cell.imageView.preferredSymbolConfiguration = cfg;
+}
+
+// Fila de la pantalla principal: icono, nombre y cuántas opciones hay activas
+- (UITableViewCell *)categoryCell:(AZASection *)sec {
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+    cell.textLabel.text = sec.header;
+    cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
+    NSInteger on = 0;
+    for (AZARow *r in sec.rows)
+        if (r.type == AZARowToggle && [[NSUserDefaults standardUserDefaults] boolForKey:r.key]) on++;
+    cell.detailTextLabel.text = on ? [NSString stringWithFormat:@"%ld", (long)on] : nil;
+    cell.detailTextLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightRegular];
+    cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    [self setIcon:sec.icon on:cell];
+    return cell;
+}
 
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
-    AZARow *row = self.sections[ip.section].rows[ip.row];
+    if ([self isRoot]) return [self categoryCell:self.sections[ip.row]];
+    AZARow *row = [self rowAt:ip.row];
 
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     cell.textLabel.text = row.title;
     cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
-    cell.textLabel.numberOfLines = 1;
+    cell.textLabel.numberOfLines = 2;
     cell.detailTextLabel.text = row.subtitle;
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.detailTextLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
-    NSString *sym = AZAIconFor(row.key);
-    if (sym) {
-        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
-        cell.imageView.image = [UIImage systemImageNamed:sym withConfiguration:cfg];
-        cell.imageView.tintColor = [AZATheme gold];
-        cell.imageView.preferredSymbolConfiguration = cfg;
-    }
+    [self setIcon:AZAIconFor(row.key) on:cell];
 
     if (row.type == AZARowToggle) {
         UISwitch *sw = [UISwitch new];
         sw.on = [[NSUserDefaults standardUserDefaults] boolForKey:row.key];
         sw.onTintColor = row.gold ? [AZATheme gold] : [AZATheme accent];
-        sw.tag = ip.section * 1000 + ip.row;
+        sw.tag = ip.row;
         [sw addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = sw;
     } else {
@@ -315,8 +353,14 @@ static NSString *AZAIconFor(NSString *key) {
 }
 
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
-    AZARow *row = self.sections[ip.section].rows[ip.row];
     [t deselectRowAtIndexPath:ip animated:YES];
+    if ([self isRoot]) {
+        AZASettingsController *vc = [AZASettingsController new];
+        vc.categoryIndex = ip.row;
+        [self azaPush:vc];
+        return;
+    }
+    AZARow *row = [self rowAt:ip.row];
     if (row.type != AZARowButton) return;
     SEL sel = NSSelectorFromString(row.key);
     if ([self respondsToSelector:sel]) {
@@ -330,8 +374,7 @@ static NSString *AZAIconFor(NSString *key) {
 }
 
 - (void)toggleChanged:(UISwitch *)sw {
-    NSInteger s = sw.tag / 1000, r = sw.tag % 1000;
-    AZARow *row = self.sections[s].rows[r];
+    AZARow *row = [self rowAt:sw.tag];
     [[NSUserDefaults standardUserDefaults] setBool:sw.on forKey:row.key];
     [[NSUserDefaults standardUserDefaults] synchronize];
 }
@@ -341,6 +384,7 @@ static NSString *AZAIconFor(NSString *key) {
 - (void)toggleLanguage {
     [AZATheme setLanguage:[[AZATheme language] isEqualToString:@"en"] ? @"es" : @"en"];
     [self buildModel];
+    [self refreshTitle];
     [self.tableView reloadData];
 }
 
