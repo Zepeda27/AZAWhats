@@ -8,7 +8,7 @@ TWEAK_NAME = AZAWhats
 
 AZAWhats_FILES = Tweak.x WAHooks.xm AZAGhost.xm fishhook.c AZAStatus.xm AZAAvatars.xm AZAStatusTray.xm AZAStatusGrid.xm AZALicense.m AZATheme.m AZASettingsController.m AZAIcons.m AZAFonts.xm AZAColors.xm AZALock.xm AZAViewOnce.xm AZAAntiRevoke.xm AZAForwarded.xm AZAExtras.xm AZAExtras2.xm AZAExtras3.xm AZAChatTools.xm AZAOnline.xm AZAConfirmSend.xm AZASendOriginal.xm AZANotes.m AZACrypt.c AZAUnzip.c AZASwap.c AZACloud.m AZAMega.m AZARestore.m AZABackup.m AZATools.m AZALog.m
 AZAWhats_CFLAGS = -fobjc-arc
-AZAWhats_FRAMEWORKS = UIKit Foundation CoreGraphics AVFoundation QuartzCore LocalAuthentication SafariServices UniformTypeIdentifiers Photos Security Network AuthenticationServices
+AZAWhats_FRAMEWORKS = UIKit Foundation CoreGraphics AVFoundation QuartzCore LocalAuthentication SafariServices UniformTypeIdentifiers Photos Security Network AuthenticationServices CoreData
 AZAWhats_LIBRARIES = sqlite3 z
 
 include $(THEOS)/makefiles/tweak.mk

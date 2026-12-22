@@ -119,8 +119,7 @@ static BOOL AZAGridFor(UIView *cell) {
         AZALog(@"🔲 cuadrícula: celda de estados en %@", yes ? @"Novedades" : @"otra pantalla (no se toca)");
         return yes;
     }
-    // Aún fuera de pantalla: sin la barra de Chats, solo Novedades usa esta celda
-    return !AZAPrefOn(@"status_tray");
+    return YES;                                             // aún fuera de pantalla: lo normal es Novedades
 }
 
 static void AZARefreshTable(UIView *cell) {

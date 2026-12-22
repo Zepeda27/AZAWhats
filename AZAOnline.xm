@@ -4,7 +4,7 @@
 #import "AZALog.h"
 
 // =====================================================================
-// AZAWhats — Contorno verde en la foto de quien está en línea (online_ring)
+// AZAWhats — Quien está en línea: marco verde y puntito en la foto, y nombre en verde (online_ring)
 // Solo en la lista de chats y solo mientras se ve en pantalla. Es el mismo dato
 // que WhatsApp enseña al abrir el chat, así que respeta la privacidad de cada
 // quien. A propósito: ni avisos de "se conectó" ni historial de horas.
@@ -38,8 +38,13 @@
 @interface WAChatSessionCell : UITableViewCell
 @end
 
-static const CGFloat kLine = 3;
-static char kRing;
+static const CGFloat kLine = 3.5;
+static char kRing, kName, kOldColor;
+@interface AZAWeak : NSObject
+@property (nonatomic, weak) UILabel *view;
+@end
+@implementation AZAWeak
+@end
 static NSHashTable *gCells;
 static BOOL gAsking = NO, gPainting = NO;
 
@@ -84,29 +89,94 @@ static UIView *AZAPhoto(WAChatSessionCell *cell) {
     return AZAFindPhoto(cell.contentView);
 }
 
+// ---- Nombre en verde ----
+static UIColor *AZAGreen(void) { return [UIColor colorWithRed:0.24 green:0.90 blue:0.42 alpha:1]; }
+
+// El nombre es la etiqueta de más arriba, pegada a la derecha de la foto
+static void AZATopLabel(UIView *v, UIView *cell, CGRect photo, BOOL rtl, UILabel **best, CGFloat *y) {
+    for (UIView *s in v.subviews) {
+        if (s.hidden || s.alpha < 0.05) continue;
+        if ([s isKindOfClass:UILabel.class] && ((UILabel *)s).text.length) {
+            CGRect f = [s convertRect:s.bounds toView:cell];
+            CGFloat gap = rtl ? CGRectGetMinX(photo) - CGRectGetMaxX(f) : CGRectGetMinX(f) - CGRectGetMaxX(photo);
+            if (f.size.width > 4 && gap > -4 && gap < 40 && (!*best || CGRectGetMinY(f) < *y - 1)) { *best = (UILabel *)s; *y = CGRectGetMinY(f); }
+        }
+        AZATopLabel(s, cell, photo, rtl, best, y);
+    }
+}
+static void AZAName(WAChatSessionCell *cell, UIView *photo) {        // photo nil = quitar el verde
+    UILabel *was = ((AZAWeak *)objc_getAssociatedObject(cell, &kName)).view, *l = nil;
+    if (photo) {
+        CGFloat y = 0;
+        BOOL rtl = cell.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        AZATopLabel(cell.contentView, cell, [photo convertRect:photo.bounds toView:cell], rtl, &l, &y);
+        if (!l) l = was;
+    }
+    if (was && was != l) {
+        UIColor *old = objc_getAssociatedObject(was, &kOldColor);
+        if (old && [was.textColor isEqual:AZAGreen()]) was.textColor = old;
+        objc_setAssociatedObject(was, &kOldColor, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (l && ![l.textColor isEqual:AZAGreen()]) {
+        objc_setAssociatedObject(l, &kOldColor, l.textColor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        l.textColor = AZAGreen();
+    }
+    if (l != was) {
+        AZAWeak *w = nil;
+        if (l) { w = [AZAWeak new]; w.view = l; }
+        objc_setAssociatedObject(cell, &kName, w, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
+// ---- Marco y puntito ----
+@interface AZARing : UIView
+@property (nonatomic) BOOL square;
+@end
+@implementation AZARing {
+    UIView *_dot;
+}
+- (instancetype)initWithFrame:(CGRect)f {
+    if (!(self = [super initWithFrame:f])) return nil;
+    self.userInteractionEnabled = NO;
+    self.layer.borderWidth = kLine;
+    self.layer.borderColor = AZAGreen().CGColor;
+    self.layer.zPosition = 10;                              // la foto puede cargar después
+    self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _dot = [UIView new];
+    _dot.backgroundColor = AZAGreen();
+    _dot.layer.borderColor = [UIColor colorWithWhite:0.05 alpha:1].CGColor;
+    _dot.layer.borderWidth = 2;
+    [self addSubview:_dot];
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w = self.bounds.size.width, d = MAX(12, round(w * 0.28));
+    self.layer.cornerRadius = self.square ? w * 0.22 : w / 2;
+    // Abajo a la derecha, por dentro de la forma de la foto (que recorta lo que se sale)
+    CGFloat in = self.square ? 1 : w / 2 - (w / 2 - d / 2) * 0.7071 - d / 2;
+    _dot.frame = CGRectMake(w - d - in, self.bounds.size.height - d - in, d, d);
+    _dot.layer.cornerRadius = d / 2;
+}
+@end
+
 static void AZAPaint(WAChatSessionCell *cell) {
-    UIView *ring = objc_getAssociatedObject(cell, &kRing);
+    AZARing *ring = objc_getAssociatedObject(cell, &kRing);
     id who = AZAOnlineOn() ? AZAPerson(cell) : nil;
     BOOL online = who && [AZAPresence(cell) isUserOnline:who];
     UIView *photo = online ? AZAPhoto(cell) : nil;
+    AZAName(cell, photo);
     if (!photo) { ring.hidden = YES; return; }
     BOOL fresh = !ring || ring.hidden;
     if (!ring) {
-        ring = [UIView new];
-        ring.userInteractionEnabled = NO;
-        ring.layer.borderWidth = kLine;
-        ring.layer.borderColor = [UIColor colorWithRed:0.10 green:0.88 blue:0.40 alpha:1].CGColor;
-        ring.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        ring.isAccessibilityElement = NO;
-        ring.layer.zPosition = 10;                          // la foto puede cargar después
+        ring = [AZARing new];
         objc_setAssociatedObject(cell, &kRing, ring, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     // Encima de la foto, siguiendo su forma: cuadrada redondeada o círculo
     if (ring.superview != photo) [photo addSubview:ring];
-    CGRect b = photo.bounds;
-    if (!CGRectEqualToRect(ring.frame, b)) ring.frame = b;
-    CGFloat r = [[NSUserDefaults standardUserDefaults] boolForKey:@"square_avatars"] ? b.size.width * 0.22 : b.size.width / 2;
-    if (ring.layer.cornerRadius != r) ring.layer.cornerRadius = r;
+    BOOL sq = [[NSUserDefaults standardUserDefaults] boolForKey:@"square_avatars"];
+    if (ring.square != sq) { ring.square = sq; [ring setNeedsLayout]; }
+    if (!CGRectEqualToRect(ring.frame, photo.bounds)) ring.frame = photo.bounds;
     ring.hidden = NO;
     if (fresh && cell.window) {
         ring.alpha = 0;
@@ -172,6 +242,7 @@ static void AZAChanged(id self, SEL _cmd, id conn, NSUInteger presence, id jid) 
     [gCells addObject:self];
     AZAPaint(self);
     AZAAskSoon();
+    if (AZAOnlineOn()) AZARepaintSoon();
 }
 - (void)setChatSession:(id)s { %orig; AZAPaint(self); }
 %end
