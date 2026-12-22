@@ -13,7 +13,7 @@ static inline NSArray<NSString *> *AZAPendingKeys(void) {
             @"chat_bubble", @"intruder_photo", @"emergency_wipe",
             @"theme_per_chat", @"sounds", @"nav_bar", @"block_ads", @"fake_location",
             @"fake_route", @"saved_locations", @"location_history", @"fake_contact",
-            @"backup_auto", @"background_mode",
+            @"background_mode",
     ];
 }
 static inline BOOL AZAPending(NSString *key) {

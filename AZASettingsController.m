@@ -8,6 +8,7 @@
 #import "AZAPrefs.h"
 #import "AZATools.h"
 #import "AZANotes.h"
+#import "AZABackup.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // Tipos de fila
@@ -211,7 +212,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"fake_contact": @"person.crop.circle.badge.questionmark", @"online_ring": @"person.crop.circle.badge.checkmark",
             // Respaldo
             @"backup_export": @"arrow.up.doc", @"backup_import": @"arrow.down.doc",
-            @"backup_auto": @"externaldrive.badge.timemachine",
+            @"cloud_backup": @"icloud.and.arrow.up",
             // Almacenamiento
             @"clearCacheTapped": @"trash", @"auto_clean": @"sparkles",
             // Avanzado
@@ -312,9 +313,9 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Contacto falso", @"Fake contact"), @"fake_contact"),
         ]),
         S(L(@"Respaldo", @"Backup"), @"arrow.clockwise.icloud", @[
+            B(L(@"Respaldo en la nube", @"Cloud backup"), @"cloud_backup"),
             B(L(@"Exportar ajustes de AZAWhats", @"Export AZAWhats settings"), @"backup_export"),
             B(L(@"Importar ajustes de AZAWhats", @"Import AZAWhats settings"), @"backup_import"),
-            T(L(@"Respaldo automático", @"Auto backup"), nil, @"backup_auto", NO),
         ]),
         S(L(@"Almacenamiento", @"Storage"), @"internaldrive", @[
             B(L(@"Borrar caché", @"Clear cache"), @"clearCacheTapped"),
@@ -553,6 +554,7 @@ static NSDate *gDeclinedAt = nil;
 - (void)openCert    { [self azaOpenURL:@"https://t.me/Zfull27"]; }
 - (void)openGithub  { [self azaOpenURL:@"https://github.com/Zepeda27/AZAWhats"]; }
 - (void)aza_news    { [self azaPush:[AZANewsController new]]; }
+- (void)cloud_backup { [self azaPush:[AZABackupController new]]; }
 - (void)notes_list  { [self azaPush:[AZANotesController new]]; }
 - (void)quick_list  { [self azaPush:[AZAQuickController new]]; }
 

@@ -1,0 +1,19 @@
+#import <UIKit/UIKit.h>
+
+extern NSString *const kAZABackupChanged;     // cambió el estado o el avance
+
+// Junta lo necesario de WhatsApp y lo manda a la nube vinculada.
+@interface AZABackup : NSObject
++ (instancetype)shared;
+@property (nonatomic, readonly) BOOL running;
+@property (nonatomic, readonly) NSString *status;        // texto para la pantalla
+@property (nonatomic, readonly) NSDate *last;            // último respaldo completo
+@property (nonatomic) NSInteger every;                   // 0 nunca, 1 diario, 7 semanal, 30 mensual
+@property (nonatomic) BOOL wifiOnly, media;
+- (void)start:(BOOL)manual;
+- (void)stop;
+- (void)exportChats:(void (^)(NSURL *zip, NSString *error))done;   // para guardarlo a mano en otra app
+@end
+
+@interface AZABackupController : UITableViewController
+@end
