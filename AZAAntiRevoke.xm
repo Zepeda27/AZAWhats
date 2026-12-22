@@ -118,27 +118,35 @@ static void AZASwizzleCreateDummy(void) {
     free(cls);
 }
 
-// ---------- Diagnóstico: listar los métodos de una clase ----------
-static void AZADumpMethods(const char *clsName) {
-    Class c = objc_getClass(clsName);
-    if (!c) { AZALog(@"🔬 %s: no existe", clsName); return; }
-    for (int level = 0; level < 3 && c; level++) {
-        unsigned int mc = 0;
-        Method *ms = class_copyMethodList(c, &mc);
-        NSMutableString *s = [NSMutableString string];
-        for (unsigned int j = 0; j < mc; j++) {
-            [s appendFormat:@"%s  ", sel_getName(method_getName(ms[j]))];
-            if (s.length > 300) { AZALog(@"🔬 %s: %@", class_getName(c), s); [s setString:@""]; }
-        }
-        if (s.length) AZALog(@"🔬 %s (%u mét): %@", class_getName(c), mc, s);
-        if (ms) free(ms);
-        c = class_getSuperclass(c);
+// ---------- (3) LA CLAVE: tratar el borrado entrante como "demasiado viejo" ----------
+// El procesador consulta isRevokeTooOldForMessageToRevoke: antes de borrar. Si
+// decimos que SÍ es demasiado viejo, WhatsApp ignora el borrado silenciosamente
+// (quietlyIgnoreDisallowedRevokeMessage) y el mensaje original se queda intacto.
+static BOOL (*gAZAOrigTooOld)(id, SEL, id, id) = NULL;
+
+static BOOL AZATooOldRepl(id self, SEL _cmd, id a, id b) {
+    if (AZAAntiRevokeOn()) {
+        static double last = 0;
+        double now = CFAbsoluteTimeGetCurrent();
+        if (now - last > 0.8) { last = now; AZALog(@"🚫 anti-revoke: borrado tratado como 'demasiado viejo' → el mensaje se queda"); }
+        return YES;
     }
+    return gAZAOrigTooOld ? gAZAOrigTooOld(self, _cmd, a, b) : NO;
+}
+
+static void AZASwizzleTooOld(void) {
+    Class c = objc_getClass("WADecryptedMessagePayloadMessageProcessorRevoke");
+    if (!c) { AZALog(@"⚠️ anti-revoke: no existe el procesador de revoke"); return; }
+    SEL sel = @selector(isRevokeTooOldForMessageToRevoke:messageRevocationSignal:);
+    Method m = class_getInstanceMethod(c, sel);
+    if (!m) { AZALog(@"⚠️ anti-revoke: no existe isRevokeTooOld"); return; }
+    gAZAOrigTooOld = (BOOL (*)(id, SEL, id, id))method_getImplementation(m);
+    method_setImplementation(m, (IMP)AZATooOldRepl);
+    AZALog(@"🧩 anti-revoke: enganchado isRevokeTooOld (ignora el borrado entrante)");
 }
 
 %ctor {
-    AZASwizzleIsRevoked();
+    AZASwizzleTooOld();      // ← la técnica principal
     AZASwizzleCreateDummy();
-    // Volcar los métodos del procesador de revoke para encontrar el que borra.
-    AZADumpMethods("WADecryptedMessagePayloadMessageProcessorRevoke");
+    AZASwizzleIsRevoked();
 }
