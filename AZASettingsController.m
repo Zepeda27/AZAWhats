@@ -176,7 +176,7 @@ static NSString *AZAIconFor(NSString *key) {
             // Estados
             @"status_stealth": @"eye.slash", @"status_download": @"arrow.down.circle",
             @"status_keep": @"clock.arrow.circlepath", @"status_ring": @"circle.circle",
-            @"status_grid": @"square.grid.2x2",
+            @"status_grid": @"square.grid.3x3", @"status_tray": @"rectangle.topthird.inset.filled",
             // Mensajes
             @"anti_revoke": @"trash.slash", @"view_once": @"1.circle",
             @"hide_forwarded": @"arrowshape.turn.up.right", @"forward_no_label": @"paperplane", @"confirm_call": @"phone",
@@ -242,7 +242,8 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Descargar estados", @"Download status"), nil, @"status_download", NO),
             T(L(@"Guardar estados vencidos", @"Keep expired status"), nil, @"status_keep", NO),
             T(L(@"Anillo de estado", @"Status ring"), nil, @"status_ring", NO),
-            T(L(@"Novedades en cuadrícula", @"Status grid"), nil, @"status_grid", NO),
+            T(L(@"Novedades en cuadrícula", @"Status grid"), L(@"Tarjetas de tres en tres, hacia abajo", @"Cards in rows of three"), @"status_grid", NO),
+            T(L(@"Estados arriba en Chats", @"Status above Chats"), nil, @"status_tray", NO),
         ]),
         S(L(@"Mensajes", @"Messages"), @"message", @[
             T(L(@"Ver mensajes eliminados", @"See deleted messages"), nil, @"anti_revoke", NO),

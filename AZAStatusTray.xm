@@ -8,7 +8,7 @@
 // el método "isStatusInChatsEnabled". Acá lo forzamos a YES.
 //
 // EXPERIMENTAL: vive en código Swift de WhatsApp. Por eso:
-//  - Viene APAGADO de fábrica (llave "status_grid").
+//  - Viene APAGADO de fábrica (llave "status_tray").
 //  - Se revisa la llave EN VIVO en cada llamada: si lo apagás, vuelve
 //    al comportamiento original sin reinstalar.
 //  - Si WhatsApp se cierra al abrir con esto prendido, apagá la llave
@@ -16,7 +16,7 @@
 // =====================================================================
 
 static BOOL AZATrayOn(void) {
-    return [[NSUserDefaults standardUserDefaults] boolForKey:@"status_grid"];
+    return [[NSUserDefaults standardUserDefaults] boolForKey:@"status_tray"];
 }
 
 static SEL _selEnabled;
@@ -39,6 +39,13 @@ static void AZASwizzleReturnYES(Class c, SEL sel) {
 }
 
 %ctor {
+    // Antes esta barra usaba la llave de la cuadrícula: quien la tenía prendida la conserva
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    if (![d boolForKey:@"aza_split_tray"]) {
+        [d setBool:YES forKey:@"aza_split_tray"];
+        if ([d boolForKey:@"status_grid"]) [d setBool:YES forKey:@"status_tray"];
+    }
+
     _selEnabled = NSSelectorFromString(@"isStatusInChatsEnabled");
     _selCache   = NSSelectorFromString(@"cacheStatusInChatsEnabled");
 
