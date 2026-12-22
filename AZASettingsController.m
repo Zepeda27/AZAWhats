@@ -6,6 +6,8 @@
 #import "AZALog.h"
 #import "AZAVersion.h"
 #import "AZAPrefs.h"
+#import "AZATools.h"
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // Tipos de fila
 typedef NS_ENUM(NSInteger, AZARowType) {
@@ -108,7 +110,7 @@ typedef NS_ENUM(NSInteger, AZARowType) {
 // Menú de dos niveles con el mismo controlador:
 //  - categoryIndex == NSNotFound  -> pantalla principal (lista de categorías)
 //  - categoryIndex == n           -> solo las opciones de la categoría n
-@interface AZASettingsController ()
+@interface AZASettingsController () <UIDocumentPickerDelegate>
 @property (nonatomic, strong) NSArray<AZASection *> *sections;
 @property (nonatomic) NSInteger categoryIndex;
 @end
@@ -271,7 +273,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Desenfocar al salir", @"Blur on exit"), nil, @"blur_on_exit", NO),
             T(L(@"Bloquear capturas", @"Block screenshots"), L(@"WhatsApp no sale en capturas ni grabaciones", @"WhatsApp won't show in screenshots or recordings"), @"block_screenshots", NO),
             T(L(@"Protección anti-detección", @"Anti-detection"), nil, @"antidetect", YES),
-            T(L(@"Modo pánico por gesto", @"Panic gesture"), nil, @"panic_gesture", YES),
+            T(L(@"Modo pánico por gesto", @"Panic gesture"), L(@"Agita el iPhone y WhatsApp se cierra", @"Shake the iPhone and WhatsApp closes"), @"panic_gesture", YES),
             T(L(@"Foto a quien falle el acceso", @"Photo on failed unlock"), nil, @"intruder_photo", NO),
             B(L(@"Borrado de emergencia", @"Emergency wipe"), @"emergency_wipe"),
             T(L(@"Ocultar contenido en notificaciones", @"Hide notification content"), L(@"Se ve quién escribe, no el mensaje", @"Shows who, not the message"), @"hide_notif_content", NO),
@@ -298,8 +300,8 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Contacto falso", @"Fake contact"), @"fake_contact"),
         ]),
         S(L(@"Respaldo", @"Backup"), @"arrow.clockwise.icloud", @[
-            B(L(@"Exportar respaldo", @"Export backup"), @"backup_export"),
-            B(L(@"Importar / restaurar", @"Import / restore"), @"backup_import"),
+            B(L(@"Exportar ajustes de AZAWhats", @"Export AZAWhats settings"), @"backup_export"),
+            B(L(@"Importar ajustes de AZAWhats", @"Import AZAWhats settings"), @"backup_import"),
             T(L(@"Respaldo automático", @"Auto backup"), nil, @"backup_auto", NO),
         ]),
         S(L(@"Almacenamiento", @"Storage"), @"internaldrive", @[
@@ -308,7 +310,7 @@ static NSString *AZAIconFor(NSString *key) {
         ]),
         S(L(@"Avanzado", @"Advanced"), @"gearshape", @[
             T(L(@"Modo en segundo plano", @"Background mode"), nil, @"background_mode", NO),
-            T(L(@"Abrir links en WhatsApp", @"Open links in WhatsApp"), nil, @"open_links", YES),
+            T(L(@"Abrir links en WhatsApp", @"Open links in WhatsApp"), L(@"Sin saltar a Safari", @"Without jumping to Safari"), @"open_links", YES),
             T(L(@"Guardar estados borrados", @"Keep deleted status"), L(@"Siguen visibles hasta que vencen", @"Stay visible until they expire"), @"save_deleted_status", NO),
             B(L(@"Escribir a número sin guardar", @"Message unsaved number"), @"write_unsaved"),
             B(L(@"Buscar actualización", @"Check for update"), @"auto_update"),
@@ -529,6 +531,54 @@ static NSString *AZAIconFor(NSString *key) {
 - (void)openSupport { [self azaOpenURL:@"https://t.me/Zfull27"]; }
 - (void)openCert    { [self azaOpenURL:@"https://t.me/Zfull27"]; }
 - (void)openGithub  { [self azaOpenURL:@"https://github.com/Zepeda27/AZAWhats"]; }
+- (void)aza_news    { [self azaPush:[AZANewsController new]]; }
+
+#pragma mark - Respaldo de ajustes
+
+- (NSArray<NSString *> *)toggleKeys {
+    NSMutableArray *k = [NSMutableArray array];
+    for (AZASection *s in self.sections)
+        for (AZARow *r in s.rows) if (r.type == AZARowToggle) [k addObject:r.key];
+    return k;
+}
+
+- (void)backup_export {
+    NSURL *u = [AZASettingsBackup writeFileWithToggles:[self toggleKeys]];
+    if (!u) { [self alert:[AZATheme t:@"No se pudo exportar" en:@"Couldn't export"] message:nil]; return; }
+    UIActivityViewController *a = [[UIActivityViewController alloc] initWithActivityItems:@[u] applicationActivities:nil];
+    a.popoverPresentationController.sourceView = self.view;
+    a.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), 80, 1, 1);
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)backup_import {
+    UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc]
+        initForOpeningContentTypes:@[UTTypeJSON] asCopy:YES];
+    p.delegate = self;
+    [self presentViewController:p animated:YES completion:nil];
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController *)p didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    if (!urls.firstObject) return;
+    NSInteger n = [AZASettingsBackup applyFile:urls.firstObject toggles:[self toggleKeys]];
+    [self buildModel];
+    [self refreshTitle];
+    [self.tableView reloadData];
+    NSString *title, *msg = nil;
+    if (n < 0) {
+        title = [AZATheme t:@"Archivo no válido" en:@"Invalid file"];
+        msg = [AZATheme t:@"Elige un archivo exportado desde AZAWhats." en:@"Pick a file exported from AZAWhats."];
+    } else {
+        title = [AZATheme t:@"Ajustes importados" en:@"Settings imported"];
+        msg = n == 0 ? [AZATheme t:@"Ya los tenías iguales." en:@"They were already the same."]
+                     : [AZATheme t:@"Cierra y abre WhatsApp para que se aplique todo."
+                                en:@"Close and reopen WhatsApp to apply everything."];
+    }
+    // el selector de archivos todavía se está cerrando
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{ [self alert:title message:msg]; });
+}
+
 - (void)aza_log     { [self azaPush:[AZALogController new]]; }
 
 #pragma mark - Buscar actualización
