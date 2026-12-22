@@ -367,17 +367,22 @@ static NSString *AZAIconFor(NSString *key) {
     [self refreshTitle];
     [self.tableView reloadData];
 }
+static NSDate *gLastCheck = nil;         // última revisión automática que sí llegó a contestar
+static int gDeclined = 0;                // versión a la que dijo "Ahora no"
+static NSDate *gDeclinedAt = nil;
+
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
     AZAFontsSetMenuOpen(NO);
 }
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    // Aviso automático de novedades (silencioso: solo avisa si hay algo nuevo),
-    // una vez por apertura y solo si el toggle está activo.
-    static BOOL checkedThisOpen = NO;
-    if ([self isRoot] && !checkedThisOpen && [[NSUserDefaults standardUserDefaults] boolForKey:@"update_auto"]) {
-        checkedThisOpen = YES;
+    // Aviso automático de novedades (silencioso: solo avisa si hay algo nuevo), cada
+    // vez que se abre el menú. Antes era una sola vez mientras WhatsApp siguiera
+    // abierto: si la versión salía después, ya no avisaba hasta cerrarlo por completo.
+    if ([self isRoot] && [[NSUserDefaults standardUserDefaults] boolForKey:@"update_auto"]
+        && (!gLastCheck || -gLastCheck.timeIntervalSinceNow > 30)) {
+        gLastCheck = [NSDate date];
         [self azaCheckUpdate:YES];
     }
 }
@@ -495,6 +500,10 @@ static NSString *AZAIconFor(NSString *key) {
     [[NSUserDefaults standardUserDefaults] setBool:sw.on forKey:row.key];
     [[NSUserDefaults standardUserDefaults] synchronize];
     [[NSNotificationCenter defaultCenter] postNotificationName:kAZAPrefChanged object:row.key];
+    if ([row.key isEqualToString:@"status_grid"]) {
+        [self alert:nil message:[AZATheme t:@"Cierra WhatsApp por completo y vuelve a abrirlo para ver el cambio en Novedades."
+                                         en:@"Fully close WhatsApp and open it again to see the change in Updates."]];
+    }
     if ([row.key isEqualToString:@"ghost_mode"]) {
         // después de la animación del interruptor
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)),
@@ -598,78 +607,112 @@ static NSString *AZAIconFor(NSString *key) {
 
 - (void)auto_update { [self azaCheckUpdate:NO]; }   // manual: siempre avisa el resultado
 
+// Pantalla que está a la vista: el menú raíz puede haber quedado detrás de una categoría.
+- (UIViewController *)azaTop {
+    UIViewController *v = self.navigationController.topViewController ?: self;
+    while (v.presentedViewController && !v.presentedViewController.isBeingDismissed) v = v.presentedViewController;
+    return v;
+}
+
 // silent=YES => solo avisa si hay una versión nueva (no molesta si ya está al día).
 - (void)azaCheckUpdate:(BOOL)silent {
-    NSURL *u = [NSURL URLWithString:@"https://api.github.com/repos/Zepeda27/AZAWhats/releases/latest"];
-    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:u];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:
+        [NSURL URLWithString:@"https://api.github.com/repos/Zepeda27/AZAWhats/releases/latest"]];
     [req setValue:@"AZAWhats" forHTTPHeaderField:@"User-Agent"];
+    req.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
     req.timeoutInterval = 15;
-    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:req
-        completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+    [[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+        long code = [resp isKindOfClass:[NSHTTPURLResponse class]] ? (long)[(NSHTTPURLResponse *)resp statusCode] : 0;
+        id j = (!err && data && code < 400) ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        if (![j isKindOfClass:[NSDictionary class]] || ![j[@"tag_name"] isKindOfClass:[NSString class]]) {
+            AZALog(@"🔔 aviso: GitHub no contestó (%ld), probando la otra dirección", code);
+            [self azaCheckByPage:silent];
+            return;
+        }
+        // ¿Hay un manifest.plist firmado? => instalación OTA de un toque.
+        NSString *manifest = nil;
+        for (NSDictionary *as in ([j[@"assets"] isKindOfClass:[NSArray class]] ? j[@"assets"] : @[]))
+            if ([[as[@"name"] lowercaseString] isEqualToString:@"manifest.plist"]) { manifest = as[@"browser_download_url"]; break; }
+        NSString *body = [j[@"body"] isKindOfClass:[NSString class]] ? j[@"body"] : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
-            long code = [resp isKindOfClass:[NSHTTPURLResponse class]] ? (long)[(NSHTTPURLResponse *)resp statusCode] : 0;
-            if (err || !data || code >= 400) {
-                if (!silent) [self alert:[AZATheme t:@"Sin conexión" en:@"No connection"]
-                                 message:[AZATheme t:@"No pude revisar ahora. Probá de nuevo."
-                                                   en:@"Couldn't check now. Try again."]];
-                return;
-            }
-            NSDictionary *j = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-            if (![j isKindOfClass:[NSDictionary class]]) { if (!silent) [self alert:@"AZAWhats" message:@"—"]; return; }
-            NSString *tag  = j[@"tag_name"] ?: @"";
-            NSString *page = j[@"html_url"] ?: @"https://github.com/Zepeda27/AZAWhats/releases";
-            NSString *body = j[@"body"];
-            // ¿Hay un manifest.plist firmado? => instalación OTA de un toque.
-            NSString *manifestURL = nil;
-            for (NSDictionary *as in (j[@"assets"] ?: @[])) {
-                if ([[as[@"name"] lowercaseString] isEqualToString:@"manifest.plist"]) {
-                    manifestURL = as[@"browser_download_url"]; break;
-                }
-            }
-            // tag tipo "b123" -> 123
-            NSString *num = [[tag componentsSeparatedByCharactersInSet:
-                             [[NSCharacterSet decimalDigitCharacterSet] invertedSet]]
-                            componentsJoinedByString:@""];
-            int latest = num.intValue;
-
-            if (latest <= AZA_BUILD) {
-                if (!silent) [self alert:[AZATheme t:@"Estás al día ✅" en:@"Up to date ✅"]
-                                 message:[NSString stringWithFormat:[AZATheme t:@"Ya tenés la última versión (build %d)."
-                                                                             en:@"You have the latest (build %d)."], AZA_BUILD]];
-                return;
-            }
-            // Hay versión nueva
-            BOOL ota = (manifestURL.length > 0);
-            NSString *tail = ota
-                ? [AZATheme t:@"Tocá Actualizar: se instala sola, sin firmar nada. 🎉"
-                           en:@"Tap Update: it installs by itself, no signing. 🎉"]
-                : [AZATheme t:@"Tocá Descargar, firmá con AZASing e instalá."
-                           en:@"Tap Download, sign with AZASing and install."];
-            NSString *msg = [NSString stringWithFormat:
-                [AZATheme t:@"Tu versión: build %d\nNueva: build %d\n\n%@\n\n%@"
-                         en:@"Your version: build %d\nNew: build %d\n\n%@\n\n%@"],
-                AZA_BUILD, latest, (body.length ? body : @""), tail];
-            UIAlertController *a = [UIAlertController
-                alertControllerWithTitle:[AZATheme t:@"¡Hay una versión nueva! 🎉" en:@"New version available! 🎉"]
-                                 message:msg
-                          preferredStyle:UIAlertControllerStyleAlert];
-            NSString *actTitle = ota ? [AZATheme t:@"Actualizar" en:@"Update"]
-                                     : [AZATheme t:@"Descargar" en:@"Download"];
-            [a addAction:[UIAlertAction actionWithTitle:actTitle
-                                                  style:UIAlertActionStyleDefault
-                                                handler:^(UIAlertAction *x) {
-                if (ota) {
-                    [self azaInstallOTA:manifestURL];
-                } else {
-                    [self azaOpenURL:page];
-                }
-            }]];
-            [a addAction:[UIAlertAction actionWithTitle:[AZATheme t:@"Ahora no" en:@"Not now"]
-                                                  style:UIAlertActionStyleCancel handler:nil]];
-            [self presentViewController:a animated:YES completion:nil];
+            [self azaFound:j[@"tag_name"] page:j[@"html_url"] body:body manifest:manifest silent:silent];
         });
-    }];
-    [task resume];
+    }] resume];
+}
+
+// GitHub limita cuántas consultas acepta por hora desde una misma red. La página normal
+// no tiene ese límite y redirige a .../releases/tag/b123.
+- (void)azaCheckByPage:(BOOL)silent {
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:
+        [NSURL URLWithString:@"https://github.com/Zepeda27/AZAWhats/releases/latest"]];
+    req.HTTPMethod = @"HEAD";
+    req.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    req.timeoutInterval = 15;
+    [[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+        NSString *path = resp.URL.path, *tag = resp.URL.lastPathComponent;
+        BOOL ok = !err && [path containsString:@"/releases/tag/"] && tag.length;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!ok) {
+                AZALog(@"🔔 aviso: sin respuesta tampoco por la página");
+                gLastCheck = nil;            // volver a intentar la próxima vez que se abra el menú
+                if (!silent) [self alert:[AZATheme t:@"Sin conexión" en:@"No connection"]
+                                 message:[AZATheme t:@"No pude revisar ahora. Prueba de nuevo." en:@"Couldn't check now. Try again."]];
+                return;
+            }
+            [self azaFound:tag page:resp.URL.absoluteString body:nil
+                  manifest:[NSString stringWithFormat:@"https://github.com/Zepeda27/AZAWhats/releases/download/%@/manifest.plist", tag]
+                    silent:silent];
+        });
+    }] resume];
+}
+
+- (void)azaFound:(NSString *)tag page:(NSString *)page body:(NSString *)body manifest:(NSString *)manifestURL silent:(BOOL)silent {
+    // tag tipo "b123" -> 123
+    int latest = [[tag componentsSeparatedByCharactersInSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet]
+                  componentsJoinedByString:@""].intValue;
+    AZALog(@"🔔 aviso: tengo %d, última %d%@", AZA_BUILD, latest, silent ? @"" : @" (a mano)");
+    if (latest <= AZA_BUILD) {
+        if (!silent) [self alert:[AZATheme t:@"Estás al día ✅" en:@"Up to date ✅"]
+                         message:[NSString stringWithFormat:[AZATheme t:@"Ya tienes la última versión (build %d)."
+                                                                     en:@"You have the latest (build %d)."], AZA_BUILD]];
+        return;
+    }
+    // Si dijo "Ahora no" a esta misma versión, no insistir en un rato
+    if (silent && latest == gDeclined && -gDeclinedAt.timeIntervalSinceNow < 3 * 3600) return;
+    [self azaOffer:latest page:page body:body manifest:manifestURL tries:0];
+}
+
+- (void)azaOffer:(int)latest page:(NSString *)page body:(NSString *)body manifest:(NSString *)manifestURL tries:(int)tries {
+    UIViewController *host = [self azaTop];
+    // A media animación iOS no deja mostrar nada: esperar a que termine
+    if (host.transitionCoordinator && tries < 4) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self azaOffer:latest page:page body:body manifest:manifestURL tries:tries + 1];
+        });
+        return;
+    }
+    if (!host.viewIfLoaded.window || [host isKindOfClass:[UIAlertController class]]) { gLastCheck = nil; return; }
+
+    BOOL ota = manifestURL.length > 0;
+    NSString *tail = ota
+        ? [AZATheme t:@"Toca Actualizar: se instala sola, sin firmar nada. 🎉" en:@"Tap Update: it installs by itself, no signing. 🎉"]
+        : [AZATheme t:@"Toca Descargar, firma con AZASing e instala." en:@"Tap Download, sign with AZASing and install."];
+    NSString *msg = [NSString stringWithFormat:
+        [AZATheme t:@"Tu versión: build %d\nNueva: build %d\n\n%@%@" en:@"Your version: build %d\nNew: build %d\n\n%@%@"],
+        AZA_BUILD, latest, body.length ? [body stringByAppendingString:@"\n\n"] : @"", tail];
+    UIAlertController *a = [UIAlertController
+        alertControllerWithTitle:[AZATheme t:@"¡Hay una versión nueva! 🎉" en:@"New version available! 🎉"]
+                         message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:ota ? [AZATheme t:@"Actualizar" en:@"Update"] : [AZATheme t:@"Descargar" en:@"Download"]
+                                          style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        if (ota) [self azaInstallOTA:manifestURL];
+        else [self azaOpenURL:page ?: @"https://github.com/Zepeda27/AZAWhats/releases"];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:[AZATheme t:@"Ahora no" en:@"Not now"]
+                                          style:UIAlertActionStyleCancel handler:^(UIAlertAction *x) {
+        gDeclined = latest; gDeclinedAt = [NSDate date];
+    }]];
+    [host presentViewController:a animated:YES completion:nil];
 }
 
 // Instalación OTA: iOS muestra "¿Instalar AZAWhats?" y la cambia sola.
@@ -790,7 +833,7 @@ static NSString *AZAIconFor(NSString *key) {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:msg
         preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentViewController:a animated:YES completion:nil];
+    [[self azaTop] presentViewController:a animated:YES completion:nil];
 }
 
 @end

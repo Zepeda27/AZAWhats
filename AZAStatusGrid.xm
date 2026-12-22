@@ -271,6 +271,42 @@ static CGPoint AZATarget(UICollectionViewLayout *self, SEL _cmd, CGPoint p) {
     return CGPointMake(-cv.adjustedContentInset.left, -cv.adjustedContentInset.top);
 }
 
+#pragma mark - Lista vertical -> tarjetas
+
+// WhatsApp tiene dos diseños para Novedades y los reparte desde su servidor: las tarjetas,
+// o una lista vertical (modo 4) que no usa la celda de tarjetas. Con la cuadrícula
+// prendida pedimos siempre tarjetas. WhatsApp lo lee una sola vez al abrirse.
+static long long (*oMode)(id, SEL) = NULL;
+static long long AZAMode(id self, SEL _cmd) {
+    long long m = oMode(self, _cmd);
+    BOOL change = m == 4 && AZAPrefOn(@"status_grid");
+    AZALog(@"🔲 cuadrícula: diseño de Novedades = %lld%@", m, change ? @" (lista) -> tarjetas" : @"");
+    return change ? 0 : m;
+}
+
+// Diagnóstico: qué celdas se ven de verdad en Novedades
+static void (*oAppear)(id, SEL, BOOL) = NULL;
+static void AZAAppear(UIViewController *self, SEL _cmd, BOOL animated) {
+    oAppear(self, _cmd, animated);
+    if (!AZAPrefOn(@"status_grid")) return;
+    __weak UIViewController *vc = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UIView *v = vc.viewIfLoaded;
+        UITableView *t = [v isKindOfClass:UITableView.class] ? (UITableView *)v : nil;
+        for (UIView *s in v.subviews) if (!t && [s isKindOfClass:UITableView.class]) t = (UITableView *)s;
+        if (!t.window) return;
+        NSCountedSet *seen = [NSCountedSet set];
+        for (UITableViewCell *c in t.visibleCells) [seen addObject:NSStringFromClass(c.class)];
+        NSMutableArray *names = [NSMutableArray array];
+        for (NSString *n in seen) [names addObject:[NSString stringWithFormat:@"%@ x%lu", n, (unsigned long)[seen countForObject:n]]];
+        static NSString *last;
+        NSString *line = [names componentsJoinedByString:@", "];
+        if ([line isEqualToString:last]) return;
+        last = line;
+        AZALog(@"🔲 Novedades muestra: %@", line);
+    });
+}
+
 #pragma mark - Instalar
 
 static IMP AZAPut(Class c, NSString *sel, IMP repl) {
@@ -302,6 +338,12 @@ static IMP AZAPut(Class c, NSString *sel, IMP repl) {
     oInRect     = (NSArray *(*)(id, SEL, CGRect))AZAPut(lay, ls[2], (IMP)AZAInRect);
     oAtPath     = (UICollectionViewLayoutAttributes *(*)(id, SEL, NSIndexPath *))AZAPut(lay, ls[3], (IMP)AZAAtPath);
     oTarget     = (CGPoint (*)(id, SEL, CGPoint))AZAPut(lay, ls[4], (IMP)AZATarget);
+
+    Class props = objc_getClass("WAABProperties"), tab = objc_getClass("WAUpdatesTabViewController");
+    oMode   = (long long (*)(id, SEL))AZAPut(props, @"updates_tab_status_tiles_mode_with_newsletters", (IMP)AZAMode);
+    if (class_getInstanceMethod(tab, @selector(viewDidAppear:)) != class_getInstanceMethod(class_getSuperclass(tab), @selector(viewDidAppear:)))
+        oAppear = (void (*)(id, SEL, BOOL))AZAPut(tab, @"viewDidAppear:", (IMP)AZAAppear);
+    AZALog(@"🧩 cuadrícula: diseño=%d, pantalla=%d", oMode != NULL, oAppear != NULL);
 
     [[NSNotificationCenter defaultCenter] addObserverForName:kAZAPrefChanged object:nil
         queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *n) {
