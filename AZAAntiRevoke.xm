@@ -45,6 +45,22 @@ static id AZACreateDummyRepl(id self, SEL _cmd, id a, id b, id c) {
     return nil;
 }
 
+// ---- El verdadero anti-revoke: cuando un mensaje YA recibido lo borran, WhatsApp
+// lo marca como "revocado" (isRevoked=YES) y lo pinta como "Se eliminó este mensaje".
+// Si devolvemos NO, se muestra con su contenido original (si WhatsApp aún lo tiene).
+%hook WAMessage
+- (BOOL)isRevoked {
+    BOOL o = %orig;
+    if (o && AZAAntiRevokeOn()) {
+        static double last = 0;
+        double now = CFAbsoluteTimeGetCurrent();
+        if (now - last > 1.5) { last = now; AZALog(@"🚫 anti-revoke: mensaje revocado → lo muestro igual"); }
+        return NO;
+    }
+    return o;
+}
+%end
+
 %ctor {
     gAZAROrig = [NSMutableDictionary new];
     SEL sel = @selector(createDummyForIncomingRevokeIfNeeded:payload:messageRevocationSignal:);
