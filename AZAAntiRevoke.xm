@@ -26,7 +26,9 @@ static NSMutableDictionary<NSString *, NSValue *> *gAZAROrig;
 
 // Reemplazo: si el anti-revoke está ON, no creamos el "mensaje eliminado".
 static id AZACreateDummyRepl(id self, SEL _cmd, id a, id b, id c) {
-    if (AZAAntiRevokeOn()) {
+    BOOL on = AZAAntiRevokeOn();
+    AZALog(@"↩️ createDummy llamado (anti_revoke=%d) en %s", on, class_getName(object_getClass(self)));
+    if (on) {
         AZALog(@"🚫 anti-revoke: evité el borrado de un mensaje entrante");
         return nil;   // "no se necesita dummy" → el mensaje original se mantiene
     }
