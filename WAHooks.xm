@@ -87,27 +87,7 @@ static inline BOOL AZAOn(NSString *k) {
 }
 %end
 
-// ---- Ocultar la etiqueta "Reenviado" / "Reenviado muchas veces" ----
-// La etiqueta se pinta mirando isForwarded Y forwardScore (nº de reenvíos),
-// así que hay que anular los dos.
-%hook WAMessage
-- (BOOL)isForwarded {
-    if (AZAOn(@"hide_forwarded")) return NO;
-    return %orig;
-}
-- (BOOL)isForwardedPTT {
-    if (AZAOn(@"hide_forwarded")) return NO;
-    return %orig;
-}
-- (BOOL)isFrequentlyForwarded {
-    if (AZAOn(@"hide_forwarded")) return NO;
-    return %orig;
-}
-- (NSInteger)forwardScore {
-    if (AZAOn(@"hide_forwarded")) return 0;
-    return %orig;
-}
-%end
+// (La etiqueta "Reenviado" se maneja en AZAForwarded.xm — no depende de WAMessage.)
 
 // =====================================================================
 // Protección anti-detección (viene activada de fábrica)
