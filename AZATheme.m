@@ -26,6 +26,24 @@ static NSString *const kLangKey = @"azawhats_language";
     return [self gold];
 }
 
+static UIColor *AZADyn(CGFloat dark, UIColor *light) {
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
+        return t.userInterfaceStyle == UIUserInterfaceStyleDark
+            ? [UIColor colorWithWhite:dark / 255.0 alpha:1.0] : light;
+    }];
+}
+
+// Grises medidos en la app (modo oscuro); en modo claro, los del sistema.
++ (UIColor *)background { return AZADyn(10, [UIColor systemGroupedBackgroundColor]); }
++ (UIColor *)card       { return AZADyn(23, [UIColor whiteColor]); }
++ (UIColor *)separator  { return AZADyn(46, [UIColor separatorColor]); }
++ (UIColor *)chevron    { return AZADyn(148, [UIColor systemGrayColor]); }
+
++ (void)styleTable:(UITableView *)table {
+    table.backgroundColor = [self background];
+    table.separatorColor = [self separator];
+}
+
 + (NSString *)language {
     NSString *saved = [[NSUserDefaults standardUserDefaults] stringForKey:kLangKey];
     if (saved.length) return saved;

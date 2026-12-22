@@ -127,8 +127,10 @@ NSArray<NSString *> *AZAFontFamilies(void) {
 @implementation AZAFontPickerController {
     NSArray<NSString *> *_fams;
 }
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 - (void)viewDidLoad {
     [super viewDidLoad];
+    [AZATheme styleTable:self.tableView];
     self.title = [AZATheme t:@"Fuentes" en:@"Fonts"];
     self.tableView.rowHeight = 60;
     NSMutableArray *a = [NSMutableArray arrayWithObject:@"system"];
@@ -148,6 +150,7 @@ NSArray<NSString *> *AZAFontFamilies(void) {
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"f"];
     if (!c) c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"f"];
+    c.backgroundColor = [AZATheme card];
     NSString *fam = _fams[ip.row];
     if ([fam isEqualToString:@"system"]) {
         c.textLabel.text = [AZATheme t:@"Original (Sistema)" en:@"Original (System)"];
@@ -179,8 +182,10 @@ NSArray<NSString *> *AZAFontFamilies(void) {
     NSArray<NSNumber *> *_scales;
     NSArray<NSString *> *_labels;
 }
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 - (void)viewDidLoad {
     [super viewDidLoad];
+    [AZATheme styleTable:self.tableView];
     self.title = [AZATheme t:@"Tamaño de letra" en:@"Text size"];
     self.tableView.rowHeight = 54;
     _scales = @[ @0.85, @0.92, @1.0, @1.1, @1.2, @1.35 ];
@@ -204,6 +209,7 @@ NSArray<NSString *> *AZAFontFamilies(void) {
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"s"];
     if (!c) c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"s"];
+    c.backgroundColor = [AZATheme card];
     double sc = _scales[ip.row].doubleValue;
     c.textLabel.text = _labels[ip.row];
     c.textLabel.font = [UIFont systemFontOfSize:15 * sc];

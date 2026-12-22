@@ -12,8 +12,10 @@
     NSArray *_items;   // [NSNull] (original) + @"AppIcon-01" … @"AppIcon-14"
 }
 
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 - (void)viewDidLoad {
     [super viewDidLoad];
+    [AZATheme styleTable:self.tableView];
     self.title = [AZATheme t:@"Ícono de la app" en:@"App icon"];
     self.tableView.rowHeight = 70;
 
@@ -54,6 +56,7 @@
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"aza"];
     if (!c) c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"aza"];
+    c.backgroundColor = [AZATheme card];
 
     id item = _items[ip.row];
     if (item == [NSNull null])

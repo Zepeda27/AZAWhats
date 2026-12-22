@@ -29,6 +29,81 @@ typedef NS_ENUM(NSInteger, AZARowType) {
 @implementation AZASection @end
 
 
+// Celda con las medidas de los Ajustes de WhatsApp: icono centrado en una
+// columna fija (34 pt), texto a 64 pt, fila de 52 pt y flecha gris.
+@interface AZACell : UITableViewCell
+@property (nonatomic, strong) UIImageView *icon;
+@property (nonatomic, strong) UILabel *title;
+@property (nonatomic, strong) UILabel *sub;
+@property (nonatomic, strong) UILabel *value;
+@end
+@implementation AZACell
+- (instancetype)init {
+    if ((self = [super initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil])) {
+        self.backgroundColor = [AZATheme card];
+
+        _icon = [UIImageView new];
+        _icon.contentMode = UIViewContentModeCenter;
+        _icon.tintColor = [UIColor labelColor];
+
+        _title = [UILabel new];
+        _title.font = [UIFont systemFontOfSize:17 weight:UIFontWeightMedium];
+        _title.textColor = [UIColor labelColor];
+        _title.numberOfLines = 2;
+
+        _sub = [UILabel new];
+        _sub.font = [UIFont systemFontOfSize:13];
+        _sub.textColor = [UIColor secondaryLabelColor];
+        _sub.numberOfLines = 2;
+        _sub.hidden = YES;
+
+        _value = [UILabel new];
+        _value.font = [UIFont systemFontOfSize:17];
+        _value.textColor = [UIColor secondaryLabelColor];
+        [_value setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [_value setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+
+        UIStackView *text = [[UIStackView alloc] initWithArrangedSubviews:@[_title, _sub]];
+        text.axis = UILayoutConstraintAxisVertical;
+        text.spacing = 1;
+
+        UIView *c = self.contentView;
+        for (UIView *v in @[_icon, text, _value]) {
+            v.translatesAutoresizingMaskIntoConstraints = NO;
+            [c addSubview:v];
+        }
+        NSLayoutConstraint *minH = [c.heightAnchor constraintGreaterThanOrEqualToConstant:52];
+        minH.priority = 999;   // no pelear con la altura temporal de la tabla
+        [NSLayoutConstraint activateConstraints:@[
+            minH,
+            [_icon.centerXAnchor constraintEqualToAnchor:c.leadingAnchor constant:34],
+            [_icon.centerYAnchor constraintEqualToAnchor:c.centerYAnchor],
+            [text.leadingAnchor constraintEqualToAnchor:c.leadingAnchor constant:64],
+            [text.centerYAnchor constraintEqualToAnchor:c.centerYAnchor],
+            [text.topAnchor constraintGreaterThanOrEqualToAnchor:c.topAnchor constant:7],
+            [text.bottomAnchor constraintLessThanOrEqualToAnchor:c.bottomAnchor constant:-7],
+            [_value.leadingAnchor constraintEqualToAnchor:text.trailingAnchor constant:8],
+            [_value.trailingAnchor constraintEqualToAnchor:c.trailingAnchor constant:-8],
+            [_value.centerYAnchor constraintEqualToAnchor:c.centerYAnchor],
+        ]];
+    }
+    return self;
+}
+- (void)setSymbol:(NSString *)name {
+    if (!name) return;
+    self.icon.image = [UIImage systemImageNamed:name withConfiguration:
+        [UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightMedium]];
+}
+- (void)showArrow {
+    UIImageView *a = [[UIImageView alloc] initWithImage:
+        [UIImage systemImageNamed:@"chevron.right" withConfiguration:
+            [UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightBold]]];
+    a.tintColor = [AZATheme chevron];
+    self.accessoryView = a;
+}
+@end
+
+
 // Menú de dos niveles con el mismo controlador:
 //  - categoryIndex == NSNotFound  -> pantalla principal (lista de categorías)
 //  - categoryIndex == n           -> solo las opciones de la categoría n
@@ -47,6 +122,19 @@ typedef NS_ENUM(NSInteger, AZARowType) {
 }
 
 - (BOOL)isRoot { return self.categoryIndex == NSNotFound; }
+
+// Tarjetas de la pantalla principal: cada una agrupa categorías (por su índice)
++ (NSArray<NSArray<NSNumber *> *> *)cards {
+    return @[
+        @[@0, @4],               // Privacidad, Seguridad
+        @[@1, @2, @3, @7, @6],   // Estados, Mensajes, Multimedia, Contactos, Ubicación
+        @[@5, @8, @9, @10],      // Apariencia, Respaldo, Almacenamiento, Avanzado
+        @[@11],                  // AZA
+    ];
+}
+- (NSInteger)categoryAt:(NSIndexPath *)ip {
+    return [AZASettingsController cards][ip.section][ip.row].integerValue;
+}
 
 // Opción que corresponde a una celda (solo dentro de una categoría)
 - (AZARow *)rowAt:(NSInteger)i { return self.sections[self.categoryIndex].rows[i]; }
@@ -238,10 +326,15 @@ static NSString *AZAIconFor(NSString *key) {
     [super viewDidLoad];
     [self buildModel];
     [self refreshTitle];
-    if ([self isRoot]) self.tableView.tableHeaderView = [self makeHeader];
+    if ([self isRoot]) {
+        self.tableView.tableHeaderView = [self makeHeader];
+        self.navigationItem.titleView = [UIView new];   // el nombre ya va grande en la cabecera
+    }
+    [AZATheme styleTable:self.tableView];
     self.tableView.rowHeight = UITableViewAutomaticDimension;
-    self.tableView.estimatedRowHeight = 50;
-    self.tableView.separatorInset = UIEdgeInsetsMake(0, 56, 0, 0);
+    self.tableView.estimatedRowHeight = 52;
+    self.tableView.separatorInset = UIEdgeInsetsMake(0, 64, 0, 16);
+    if (@available(iOS 15.0, *)) self.tableView.sectionHeaderTopPadding = 0;
 }
 
 - (void)refreshTitle {
@@ -270,82 +363,76 @@ static NSString *AZAIconFor(NSString *key) {
     }
 }
 
+// Cabecera: logo AW dorado y, debajo, el nombre grande como en la pantalla "Tú"
 - (UIView *)makeHeader {
-    UIView *h = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 120)];
-    UILabel *aw = [[UILabel alloc] initWithFrame:CGRectMake(0, 24, h.bounds.size.width, 52)];
-    aw.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    aw.textAlignment = NSTextAlignmentCenter;
-    aw.text = @"AW";
-    aw.font = [UIFont systemFontOfSize:44 weight:UIFontWeightHeavy];
-    aw.textColor = [AZATheme gold];
-    UILabel *name = [[UILabel alloc] initWithFrame:CGRectMake(0, 80, h.bounds.size.width, 22)];
-    name.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    name.textAlignment = NSTextAlignmentCenter;
-    name.text = @"AZAWhats · Grupo AZA · v1.0";
-    name.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
-    name.textColor = [UIColor secondaryLabelColor];
-    [h addSubview:aw]; [h addSubview:name];
+    CGFloat w = self.view.bounds.size.width;
+    UIView *h = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 138)];
+    UILabel *(^add)(NSString *, UIFont *, UIColor *, CGFloat, CGFloat) =
+        ^UILabel *(NSString *text, UIFont *font, UIColor *color, CGFloat y, CGFloat height) {
+        UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(0, y, w, height)];
+        l.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        l.textAlignment = NSTextAlignmentCenter;
+        l.text = text; l.font = font; l.textColor = color;
+        [h addSubview:l];
+        return l;
+    };
+    add(@"AW", [UIFont systemFontOfSize:52 weight:UIFontWeightHeavy], [AZATheme gold], 4, 60);
+    add(@"AZAWhats", [UIFont systemFontOfSize:28 weight:UIFontWeightBold], [UIColor labelColor], 66, 36);
+    add([NSString stringWithFormat:@"Grupo AZA · v%@", AZA_VERSION],
+        [UIFont systemFontOfSize:15 weight:UIFontWeightMedium], [UIColor secondaryLabelColor], 104, 20);
     return h;
 }
 
 #pragma mark - Table
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 1; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t {
+    return [self isRoot] ? [AZASettingsController cards].count : 1;
+}
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s {
-    return [self isRoot] ? self.sections.count : self.sections[self.categoryIndex].rows.count;
+    return [self isRoot] ? [AZASettingsController cards][s].count : self.sections[self.categoryIndex].rows.count;
 }
 
-- (void)setIcon:(NSString *)sym on:(UITableViewCell *)cell {
-    if (!sym) return;
-    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
-    cell.imageView.image = [UIImage systemImageNamed:sym withConfiguration:cfg];
-    cell.imageView.tintColor = [AZATheme gold];
-    cell.imageView.preferredSymbolConfiguration = cfg;
-}
+// Espacio entre tarjetas igual al de WhatsApp (35 pt), sin títulos
+- (CGFloat)tableView:(UITableView *)t heightForHeaderInSection:(NSInteger)s { return s == 0 ? 12 : 35; }
+- (CGFloat)tableView:(UITableView *)t heightForFooterInSection:(NSInteger)s { return 0.01; }
+- (UIView *)tableView:(UITableView *)t viewForHeaderInSection:(NSInteger)s { return [UIView new]; }
+- (UIView *)tableView:(UITableView *)t viewForFooterInSection:(NSInteger)s { return [UIView new]; }
 
 // Fila de la pantalla principal: icono, nombre y cuántas opciones hay activas
 - (UITableViewCell *)categoryCell:(AZASection *)sec {
-    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
-    cell.textLabel.text = sec.header;
-    cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
+    AZACell *cell = [AZACell new];
+    cell.title.text = sec.header;
     NSInteger on = 0;
     for (AZARow *r in sec.rows)
         if (r.type == AZARowToggle && [[NSUserDefaults standardUserDefaults] boolForKey:r.key]) on++;
-    cell.detailTextLabel.text = on ? [NSString stringWithFormat:@"%ld", (long)on] : nil;
-    cell.detailTextLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightRegular];
-    cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
-    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-    [self setIcon:sec.icon on:cell];
+    cell.value.text = on ? [NSString stringWithFormat:@"%ld", (long)on] : nil;
+    [cell setSymbol:sec.icon];
+    [cell showArrow];
     return cell;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
-    if ([self isRoot]) return [self categoryCell:self.sections[ip.row]];
+    if ([self isRoot]) return [self categoryCell:self.sections[[self categoryAt:ip]]];
     AZARow *row = [self rowAt:ip.row];
 
-    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-    cell.textLabel.text = row.title;
-    cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
-    cell.textLabel.numberOfLines = 2;
-    cell.detailTextLabel.text = row.subtitle;
-    cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
-    cell.detailTextLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
-    cell.selectionStyle = UITableViewCellSelectionStyleNone;
-
-    [self setIcon:AZAIconFor(row.key) on:cell];
+    AZACell *cell = [AZACell new];
+    cell.title.text = row.title;
+    cell.sub.text = row.subtitle;
+    cell.sub.hidden = (row.subtitle.length == 0);
+    [cell setSymbol:AZAIconFor(row.key)];
 
     if (row.type == AZARowToggle) {
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
         UISwitch *sw = [UISwitch new];
         sw.on = [[NSUserDefaults standardUserDefaults] boolForKey:row.key];
-        sw.onTintColor = row.gold ? [AZATheme gold] : [AZATheme accent];
+        sw.onTintColor = [AZATheme accent];
         sw.tag = ip.row;
         [sw addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = sw;
     } else {
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        [cell showArrow];
         if ([row.key isEqualToString:@"toggleLanguage"]) {
-            cell.textLabel.text = [row.title stringByAppendingString:
+            cell.title.text = [row.title stringByAppendingString:
                 [[AZATheme language] isEqualToString:@"en"] ? @"English" : @"Español"];
         }
     }
@@ -356,7 +443,7 @@ static NSString *AZAIconFor(NSString *key) {
     [t deselectRowAtIndexPath:ip animated:YES];
     if ([self isRoot]) {
         AZASettingsController *vc = [AZASettingsController new];
-        vc.categoryIndex = ip.row;
+        vc.categoryIndex = [self categoryAt:ip];
         [self azaPush:vc];
         return;
     }
@@ -486,11 +573,7 @@ static NSString *AZAIconFor(NSString *key) {
                                                   style:UIAlertActionStyleDefault
                                                 handler:^(UIAlertAction *x) {
                 if (ota) {
-                    // Instalación OTA: iOS muestra "¿Instalar AZAWhats?" y la cambia sola.
-                    NSCharacterSet *ok = [NSCharacterSet URLQueryAllowedCharacterSet];
-                    NSString *enc = [manifestURL stringByAddingPercentEncodingWithAllowedCharacters:ok];
-                    [self azaOpenURL:[NSString stringWithFormat:
-                        @"itms-services://?action=download-manifest&url=%@", enc]];
+                    [self azaInstallOTA:manifestURL];
                 } else {
                     [self azaOpenURL:page];
                 }
@@ -501,6 +584,89 @@ static NSString *AZAIconFor(NSString *key) {
         });
     }];
     [task resume];
+}
+
+// Instalación OTA: iOS muestra "¿Instalar AZAWhats?" y la cambia sola.
+// Solo si iOS aceptó el pedido, WhatsApp se despide y se cierra para dejarse reemplazar.
+- (void)azaInstallOTA:(NSString *)manifestURL {
+    NSString *enc = [manifestURL stringByAddingPercentEncodingWithAllowedCharacters:
+                     [NSCharacterSet URLQueryAllowedCharacterSet]];
+    NSURL *u = [NSURL URLWithString:[NSString stringWithFormat:
+                @"itms-services://?action=download-manifest&url=%@", enc]];
+    void (^failed)(void) = ^{
+        [self alert:[AZATheme t:@"No se pudo actualizar" en:@"Couldn't update"]
+            message:[AZATheme t:@"iOS no abrió el instalador. Intenta de nuevo."
+                             en:@"iOS didn't open the installer. Try again."]];
+    };
+    if (!u) { failed(); return; }
+    [[UIApplication sharedApplication] openURL:u options:@{} completionHandler:^(BOOL success) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (success) [self azaCloseForUpdate]; else failed();
+        });
+    }];
+}
+
+// Pantalla de despedida -> animación de cierre de iOS -> fin del proceso.
+- (void)azaCloseForUpdate {
+    UIWindow *w = self.view.window;
+    if (w) {
+        UIView *cover = [[UIView alloc] initWithFrame:w.bounds];
+        cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        cover.backgroundColor = [AZATheme background];
+        cover.alpha = 0;
+
+        UILabel *logo = [UILabel new];
+        logo.text = @"AW";
+        logo.font = [UIFont systemFontOfSize:72 weight:UIFontWeightHeavy];
+        logo.textColor = [AZATheme gold];
+
+        UILabel *title = [UILabel new];
+        title.text = [AZATheme t:@"Actualizando AZAWhats" en:@"Updating AZAWhats"];
+        title.font = [UIFont systemFontOfSize:22 weight:UIFontWeightBold];
+        title.textColor = [UIColor labelColor];
+
+        UILabel *hint = [UILabel new];
+        hint.text = [AZATheme t:@"WhatsApp se va a cerrar. Toca Instalar cuando iOS te lo pida."
+                             en:@"WhatsApp will close. Tap Install when iOS asks."];
+        hint.font = [UIFont systemFontOfSize:15];
+        hint.textColor = [UIColor secondaryLabelColor];
+        hint.textAlignment = NSTextAlignmentCenter;
+        hint.numberOfLines = 0;
+
+        UIStackView *st = [[UIStackView alloc] initWithArrangedSubviews:@[logo, title, hint]];
+        st.axis = UILayoutConstraintAxisVertical;
+        st.alignment = UIStackViewAlignmentCenter;
+        st.spacing = 10;
+        st.translatesAutoresizingMaskIntoConstraints = NO;
+        [cover addSubview:st];
+        [w addSubview:cover];
+        [NSLayoutConstraint activateConstraints:@[
+            [st.centerXAnchor constraintEqualToAnchor:cover.centerXAnchor],
+            [st.centerYAnchor constraintEqualToAnchor:cover.centerYAnchor],
+            [st.widthAnchor constraintLessThanOrEqualToAnchor:cover.widthAnchor constant:-64],
+        ]];
+
+        BOOL calm = UIAccessibilityIsReduceMotionEnabled();
+        if (!calm) logo.transform = CGAffineTransformMakeScale(0.6, 0.6);
+        [UIView animateWithDuration:0.35 animations:^{ cover.alpha = 1; }];
+        [UIView animateWithDuration:0.7 delay:0.1 usingSpringWithDamping:0.6 initialSpringVelocity:0
+                            options:0 animations:^{ logo.transform = CGAffineTransformIdentity; } completion:nil];
+    }
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        // Volver a la pantalla de inicio con la animación normal de iOS
+        UIApplication *app = [UIApplication sharedApplication];
+        SEL home = NSSelectorFromString(@"suspend");
+        if ([app respondsToSelector:home]) {
+            #pragma clang diagnostic push
+            #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+            [app performSelector:home];
+            #pragma clang diagnostic pop
+        }
+        // Un momento para que WhatsApp guarde lo suyo al pasar a segundo plano
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ exit(0); });
+    });
 }
 
 - (void)write_unsaved {

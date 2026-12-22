@@ -149,8 +149,10 @@ static UIImage *AZASwatch(UIColor *c) {
     NSArray *_colors;
 }
 
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 - (void)viewDidLoad {
     [super viewDidLoad];
+    [AZATheme styleTable:self.tableView];
     self.title = [AZATheme t:@"Temas y colores" en:@"Themes & colors"];
     self.tableView.rowHeight = 56;
     NSMutableArray *a = [NSMutableArray arrayWithObject:[NSNull null]]; // original
@@ -171,6 +173,7 @@ static UIImage *AZASwatch(UIColor *c) {
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"c"];
     if (!c) c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"c"];
+    c.backgroundColor = [AZATheme card];
     c.accessoryType = UITableViewCellAccessoryNone;
     id item = _colors[ip.row];
     NSString *curHex = [[NSUserDefaults standardUserDefaults] stringForKey:@"aza_accent_hex"] ?: @"";

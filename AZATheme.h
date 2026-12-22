@@ -11,6 +11,13 @@
 // Acento actual: intenta seguir el tema de WhatsApp; si no, usa el dorado.
 + (UIColor *)accent;
 
+// Aspecto de la pantalla "Tú" de WhatsApp: fondo, tarjetas, líneas y flechas.
++ (UIColor *)background;
++ (UIColor *)card;
++ (UIColor *)separator;
++ (UIColor *)chevron;
++ (void)styleTable:(UITableView *)table;
+
 // Idioma actual de AZAWhats: "es" o "en" (sigue el idioma del teléfono por defecto).
 + (NSString *)language;
 + (void)setLanguage:(NSString *)lang;
