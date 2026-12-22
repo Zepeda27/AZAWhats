@@ -5,6 +5,7 @@
 #import "AZAColors.h"
 #import "AZALog.h"
 #import "AZAVersion.h"
+#import "AZAPrefs.h"
 
 // Tipos de fila
 typedef NS_ENUM(NSInteger, AZARowType) {
@@ -224,7 +225,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Ocultar \"escribiendo…\"", @"Hide \"typing…\""), nil, @"hide_typing", NO),
             T(L(@"Ocultar visto azul", @"Hide blue ticks"), nil, @"hide_bluetick", NO),
             T(L(@"Ocultar \"en línea\"", @"Hide \"online\""), nil, @"hide_online", NO),
-            T(L(@"Audios sin micrófono azul", @"Listen audio silently"), nil, @"hide_audio_mic", NO),
+            T(L(@"Audios sin micrófono azul", @"Listen audio silently"), L(@"No avisa que escuchaste la nota de voz", @"Won't tell them you played it"), @"hide_audio_mic", NO),
             T(L(@"Modo Fantasma", @"Ghost Mode"), L(@"Toda la privacidad de golpe", @"All privacy at once"), @"ghost_mode", YES),
             T(L(@"Disponibilidad programada", @"Scheduled availability"), nil, @"scheduled_avail", NO),
             B(L(@"Excepciones por contacto", @"Per-contact exceptions"), @"exceptions"),
@@ -299,7 +300,7 @@ static NSString *AZAIconFor(NSString *key) {
         ]),
         S(L(@"Almacenamiento", @"Storage"), @"internaldrive", @[
             B(L(@"Borrar caché", @"Clear cache"), @"clearCacheTapped"),
-            T(L(@"Limpieza automática", @"Auto clean"), nil, @"auto_clean", YES),
+            T(L(@"Limpieza automática", @"Auto clean"), L(@"Borra temporales de más de 3 días", @"Deletes temp files older than 3 days"), @"auto_clean", YES),
         ]),
         S(L(@"Avanzado", @"Advanced"), @"gearshape", @[
             T(L(@"Modo en segundo plano", @"Background mode"), nil, @"background_mode", NO),
@@ -405,7 +406,7 @@ static NSString *AZAIconFor(NSString *key) {
     cell.title.text = sec.header;
     NSInteger on = 0;
     for (AZARow *r in sec.rows)
-        if (r.type == AZARowToggle && [[NSUserDefaults standardUserDefaults] boolForKey:r.key]) on++;
+        if (r.type == AZARowToggle && AZAPrefOn(r.key)) on++;
     cell.value.text = on ? [NSString stringWithFormat:@"%ld", (long)on] : nil;
     [cell setSymbol:sec.icon];
     [cell showArrow];
@@ -425,7 +426,10 @@ static NSString *AZAIconFor(NSString *key) {
     if (row.type == AZARowToggle) {
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         UISwitch *sw = [UISwitch new];
-        sw.on = [[NSUserDefaults standardUserDefaults] boolForKey:row.key];
+        sw.on = AZAPrefOn(row.key);
+        // Con el Modo Fantasma prendido, sus opciones se ven activas y fijas
+        sw.enabled = !([[NSUserDefaults standardUserDefaults] boolForKey:@"ghost_mode"]
+                       && [AZAGhostKeys() containsObject:row.key]);
         sw.onTintColor = [AZATheme accent];
         sw.tag = ip.row;
         [sw addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
@@ -465,6 +469,11 @@ static NSString *AZAIconFor(NSString *key) {
     AZARow *row = [self rowAt:sw.tag];
     [[NSUserDefaults standardUserDefaults] setBool:sw.on forKey:row.key];
     [[NSUserDefaults standardUserDefaults] synchronize];
+    if ([row.key isEqualToString:@"ghost_mode"]) {
+        // después de la animación del interruptor
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ [self.tableView reloadData]; });
+    }
 }
 
 #pragma mark - Actions

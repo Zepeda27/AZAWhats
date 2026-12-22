@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
+#import "AZAPrefs.h"
 
 // =====================================================================
 // AZAWhats — funciones reales conectadas a WhatsApp 26.49.74
@@ -7,9 +8,7 @@
 // Apagados por defecto = seguro.
 // =====================================================================
 
-static inline BOOL AZAOn(NSString *k) {
-    return [[NSUserDefaults standardUserDefaults] boolForKey:k];
-}
+static inline BOOL AZAOn(NSString *k) { return AZAPrefOn(k); }   // incluye Modo Fantasma
 
 %hook WAChatManager
 
