@@ -81,7 +81,13 @@ static void AZASquareAll(UITableViewCell *cell) {
     UIView *avatar = nil;
     for (NSString *key in @[@"imageViewContactPicture", @"photoView", @"imageViewContainer"]) {
         id v = nil;
-        @try { v = [(id)cell valueForKey:key]; } @catch (__unused NSException *e) { v = nil; }
+        if ([key isEqualToString:@"imageViewContactPicture"]) {
+            // Leer la variable: el método crea una foto vacía (y quita la de las comunidades)
+            Ivar iv = class_getInstanceVariable(object_getClass(cell), "_imageViewContactPicture");
+            v = iv ? object_getIvar(cell, iv) : nil;
+        } else {
+            @try { v = [(id)cell valueForKey:key]; } @catch (__unused NSException *e) { v = nil; }
+        }
         if ([v isKindOfClass:[UIView class]]) {
             if (v != ring) AZAApplySquare((UIView *)v);
             if (!avatar) avatar = (UIView *)v;

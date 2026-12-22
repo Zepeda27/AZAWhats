@@ -8,6 +8,10 @@
 // Apagados por defecto = seguro.
 // =====================================================================
 
+@interface NSObject (AZAPresenceHook)
+- (NSUInteger)lastSentPresence;
+@end
+
 static inline BOOL AZAOn(NSString *k) { return AZAPrefOn(k); }   // incluye Modo Fantasma
 
 %hook WAChatManager
@@ -68,12 +72,17 @@ static inline BOOL AZAOn(NSString *k) { return AZAPrefOn(k); }   // incluye Modo
 
 // ---- Ocultar "en línea" ----
 %hook XMPPPresenceControllerMain
+// Si ya habíamos salido "en línea" (1) y la opción se prende con WhatsApp abierto,
+// se avisa UNA vez que ya no (3); si no, quedarías en línea hasta cerrar la app.
 - (void)sendPresenceWithNickname:(id)nick deviceAvailable:(BOOL)available {
-    if (AZAOn(@"hide_online")) return;
+    if (AZAOn(@"hide_online")) {
+        if ([(id)self lastSentPresence] == 1) %orig(nick, NO);
+        return;
+    }
     %orig;
 }
 - (void)reallySendPresenceWithNickname:(id)nick presence:(NSInteger)presence {
-    if (AZAOn(@"hide_online")) return;
+    if (AZAOn(@"hide_online") && !(presence == 3 && [(id)self lastSentPresence] == 1)) return;
     %orig;
 }
 %end

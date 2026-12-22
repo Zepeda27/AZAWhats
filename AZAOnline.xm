@@ -12,6 +12,9 @@
 //   isUserOnline:                      WAUserJID         -> ¿está en línea?
 //   subscribeToJIDIfNeeded:groupJID:   WAUserOrGroupJID  -> pedir el dato (lo mismo al abrir un chat)
 //   xmppConnection:presenceChanged:forJID:               -> llegó un cambio
+// Regla de WhatsApp: solo entrega el dato a quien también aparece en línea. Con
+// "Ocultar en línea" prendido la petición se queda guardada y nunca sale
+// (lastSentPresence != 1), así que el contorno no puede funcionar a la vez.
 // =====================================================================
 
 @interface NSObject (AZAOnline)
@@ -19,6 +22,9 @@
 - (id)xmppConnection;
 - (id)presenceController;
 - (BOOL)isUserOnline:(id)userJID;
+- (BOOL)isUserSubscribed:(id)userJID;
+- (NSUInteger)lastSentPresence;
+- (void)sendPresence;
 - (void)subscribeToJIDIfNeeded:(id)jid groupJID:(id)group;
 + (id)withUserJID:(id)userJID;
 - (id)chatSession;
@@ -28,7 +34,6 @@
 - (BOOL)isNewsletterChat;
 - (BOOL)isStatusChat;
 - (BOOL)isBotChat;
-- (UIView *)imageViewContactPicture;
 @end
 @interface WAChatSessionCell : UITableViewCell
 @end
@@ -63,9 +68,19 @@ static UIView *AZAFindPhoto(UIView *v) {
     }
     return nil;
 }
+// Ojo: el método imageViewContactPicture CREA una foto vacía si la fila es de las nuevas
+// (WDSChatListItemView); por eso se leen las variables y no el método.
+static UIView *AZAOwnView(id o, const char *name) {
+    Ivar v = class_getInstanceVariable(object_getClass(o), name);
+    id x = v ? object_getIvar(o, v) : nil;
+    return [x isKindOfClass:UIView.class] ? x : nil;
+}
 static UIView *AZAPhoto(WAChatSessionCell *cell) {
-    UIView *p = [cell respondsToSelector:@selector(imageViewContactPicture)] ? [(id)cell imageViewContactPicture] : nil;
-    if ([p isKindOfClass:UIView.class] && !p.hidden && p.bounds.size.width >= 24 && [p isDescendantOfView:cell]) return p;
+    UIView *row = AZAOwnView(cell, "_chatListItemView");
+    UIView *p = [row isDescendantOfView:cell] && !row.hidden ? AZAFindPhoto(row) : nil;
+    if (p) return p;
+    p = AZAOwnView(cell, "_imageViewContactPicture");
+    if (p && !p.hidden && p.bounds.size.width >= 24 && [p isDescendantOfView:cell]) return p;
     return AZAFindPhoto(cell.contentView);
 }
 
@@ -83,6 +98,7 @@ static void AZAPaint(WAChatSessionCell *cell) {
         ring.layer.borderColor = [UIColor colorWithRed:0.10 green:0.88 blue:0.40 alpha:1].CGColor;
         ring.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         ring.isAccessibilityElement = NO;
+        ring.layer.zPosition = 10;                          // la foto puede cargar después
         objc_setAssociatedObject(cell, &kRing, ring, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     // Encima de la foto, siguiendo su forma: cuadrada redondeada o círculo
@@ -116,7 +132,8 @@ static void AZAAskSoon(void) {
         if (!AZAOnlineOn() || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
         Class U = objc_getClass("WAUserOrGroupJID");
         if (![U respondsToSelector:@selector(withUserJID:)]) return;
-        int people = 0, online = 0;
+        int people = 0, online = 0, asked = 0, photos = 0, modern = 0;
+        NSInteger mine = -1;
         for (WAChatSessionCell *c in gCells.allObjects) {
             if (!c.window) continue;
             UIView *t = c.superview;
@@ -126,12 +143,18 @@ static void AZAAskSoon(void) {
             if (!j) continue;
             people++;
             if ([p isUserOnline:who]) online++;
+            if ([p respondsToSelector:@selector(isUserSubscribed:)] && [p isUserSubscribed:who]) asked++;
+            if ([p respondsToSelector:@selector(lastSentPresence)]) mine = (NSInteger)[p lastSentPresence];
+            if (AZAPhoto(c)) photos++;
+            if (AZAOwnView(c, "_chatListItemView")) modern++;
             [p subscribeToJIDIfNeeded:j groupJID:nil];   // si ya estaba pedido, no hace nada
         }
-        static int lastP = -1, lastO = -1;
-        if (people != lastP || online != lastO) {
-            lastP = people; lastO = online;
-            AZALog(@"🟢 en línea: %d de %d chats a la vista", online, people);   // solo cantidades, nunca quién
+        static NSString *last;
+        NSString *line = [NSString stringWithFormat:@"%d de %d chats a la vista (pedidos %d, fotos %d, filas nuevas %d, yo=%ld, oculto=%d)",
+                          online, people, asked, photos, modern, (long)mine, AZAPrefOn(@"hide_online")];
+        if (![line isEqualToString:last]) {
+            last = line;
+            AZALog(@"🟢 en línea: %@", line);               // solo cantidades, nunca quién
         }
     });
 }
@@ -176,6 +199,19 @@ static void AZAChanged(id self, SEL _cmd, id conn, NSUInteger presence, id jid) 
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ AZAAskSoon(); AZARepaintSoon(); });
     }];
     [nc addObserverForName:kAZAPrefChanged object:nil queue:nil usingBlock:^(NSNotification *n) {
+        // Al mostrar u ocultar tu "en línea", avisarle a WhatsApp en el momento
+        if ([n.object isEqual:@"hide_online"] || [n.object isEqual:@"ghost_mode"])
+            dispatch_async(dispatch_get_main_queue(), ^{
+                for (WAChatSessionCell *c in gCells.allObjects) {
+                    id p = AZAPresence(c);
+                    if (![p respondsToSelector:@selector(sendPresence)]) continue;
+                    [p sendPresence];
+                    break;
+                }
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    AZAAskSoon(); AZARepaintSoon();
+                });
+            });
         if ([n.object isEqual:@"online_ring"] || [n.object isEqual:@"square_avatars"])
             dispatch_async(dispatch_get_main_queue(), ^{ for (WAChatSessionCell *c in gCells.allObjects) AZAPaint(c); AZAAskSoon(); });
     }];

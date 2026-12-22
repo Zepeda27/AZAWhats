@@ -309,7 +309,7 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Historial de ubicaciones", @"Location history"), @"location_history"),
         ]),
         S(L(@"Contactos", @"Contacts"), @"person.crop.circle", @[
-            T(L(@"Contorno verde si está en línea", @"Green outline when online"), L(@"En la foto, en la lista de chats", @"On the photo, in the chat list"), @"online_ring", NO),
+            T(L(@"Contorno verde si está en línea", @"Green outline when online"), L(@"No sale si ocultas tu \"en línea\"", @"Won't show if you hide your \"online\""), @"online_ring", NO),
             B(L(@"Contacto falso", @"Fake contact"), @"fake_contact"),
         ]),
         S(L(@"Respaldo", @"Backup"), @"arrow.clockwise.icloud", @[
@@ -509,6 +509,13 @@ static NSDate *gDeclinedAt = nil;
     if ([row.key isEqualToString:@"status_tray"]) {
         [self alert:nil message:[AZATheme t:@"Cierra WhatsApp por completo y vuelve a abrirlo para ver el cambio en Chats."
                                          en:@"Fully close WhatsApp and open it again to see the change in Chats."]];
+    }
+    // WhatsApp solo entrega el "en línea" de otros a quien también muestra el suyo
+    if (sw.on && [@[@"online_ring", @"hide_online", @"ghost_mode"] containsObject:row.key]
+        && AZAPrefOn(@"online_ring") && AZAPrefOn(@"hide_online")) {
+        [self alert:[AZATheme t:@"El contorno verde no saldrá" en:@"The green outline won't show"]
+            message:[AZATheme t:@"WhatsApp solo te dice quién está en línea si tú también apareces en línea. Para ver el contorno, apaga \"Ocultar en línea\" y el Modo Fantasma."
+                             en:@"WhatsApp only tells you who is online if you also appear online. To see the outline, turn off \"Hide online\" and Ghost Mode."]];
     }
     if ([row.key isEqualToString:@"ghost_mode"]) {
         // después de la animación del interruptor
