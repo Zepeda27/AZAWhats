@@ -171,7 +171,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"status_grid": @"square.grid.2x2",
             // Mensajes
             @"anti_revoke": @"trash.slash", @"view_once": @"1.circle",
-            @"hide_forwarded": @"arrowshape.turn.up.right", @"confirm_call": @"phone",
+            @"hide_forwarded": @"arrowshape.turn.up.right", @"forward_no_label": @"paperplane", @"confirm_call": @"phone",
             @"schedule_msg": @"calendar", @"auto_reply": @"bubble.left.and.bubble.right",
             @"translator": @"globe", @"time_capsule": @"hourglass",
             @"unlimited_forward": @"arrow.up.right", @"chat_stats": @"chart.bar",
@@ -239,7 +239,8 @@ static NSString *AZAIconFor(NSString *key) {
         S(L(@"Mensajes", @"Messages"), @"message", @[
             T(L(@"Ver mensajes eliminados", @"See deleted messages"), nil, @"anti_revoke", NO),
             T(L(@"Guardar vistas una vez", @"Save view-once"), nil, @"view_once", NO),
-            T(L(@"Ocultar \"Reenviado\"", @"Hide \"Forwarded\""), nil, @"hide_forwarded", NO),
+            T(L(@"Ocultar \"Reenviado\"", @"Hide \"Forwarded\""), L(@"Solo en tu teléfono", @"Only on your phone"), @"hide_forwarded", NO),
+            T(L(@"Reenviar sin etiqueta", @"Forward without label"), L(@"A la otra persona no le sale \"Reenviado\"", @"The other person won't see \"Forwarded\""), @"forward_no_label", NO),
             T(L(@"Confirmar antes de llamar", @"Confirm before calling"), nil, @"confirm_call", NO),
             T(L(@"Programar mensajes", @"Schedule messages"), nil, @"schedule_msg", NO),
             T(L(@"Respuestas automáticas", @"Auto replies"), nil, @"auto_reply", NO),
