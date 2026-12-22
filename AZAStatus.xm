@@ -492,22 +492,26 @@ static void AZAWalkImages(UIView *v, NSMutableArray *out) {
 
 static void AZAHarvestScreen(void) {
     if (![[NSUserDefaults standardUserDefaults] boolForKey:@"view_once"]) return;
-    NSMutableArray *imgs = [NSMutableArray array];
+    NSMutableArray *all = [NSMutableArray array];
     for (UIWindow *w in UIApplication.sharedApplication.windows) {
         if (w.hidden || w.bounds.size.height < 100) continue;
-        AZAWalkImages(w, imgs);
+        AZAWalkImages(w, all);
     }
-    // ordenar por área descendente
+    // Quedarse solo con imágenes que parezcan FOTO real: descartar íconos y
+    // miniaturas (ambos lados < 300) y cosas muy chicas.
+    NSMutableArray *imgs = [NSMutableArray array];
+    for (NSArray *c in all) {
+        CGSize s = [c[2] CGSizeValue];
+        if (s.width < 300 && s.height < 300) continue;        // ícono/thumbnail
+        if (s.width * s.height < 120000) continue;            // muy chico
+        [imgs addObject:c];
+    }
+    // ordenar por área descendente (la foto real es la más grande)
     [imgs sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b){
         CGSize sa = [a[2] CGSizeValue], sb = [b[2] CGSizeValue];
         double aa = sa.width*sa.height, ab = sb.width*sb.height;
         return (aa > ab) ? NSOrderedAscending : (aa < ab ? NSOrderedDescending : NSOrderedSame);
     }];
-    AZALog(@"🖥 pantalla: %lu imágenes", (unsigned long)imgs.count);
-    int shown = 0;
-    for (NSArray *c in imgs) { if (shown++ >= 8) break;
-        CGSize s = [c[2] CGSizeValue];
-        AZALog(@"   • %.0fx%.0f  %@", s.width, s.height, c[1]); }
     if (imgs.count) {
         UIImage *best = imgs[0][0];
         CGSize bs = [imgs[0][2] CGSizeValue];
@@ -516,34 +520,28 @@ static void AZAHarvestScreen(void) {
         if (![gAZAScrSaved containsObject:k]) {
             [gAZAScrSaved addObject:k];
             UIImageWriteToSavedPhotosAlbum(best, nil, nil, NULL);
-            AZALog(@"💾 VO pantalla FOTO %@ (%.0fx%.0f)", imgs[0][1], bs.width, bs.height);
+            AZALog(@"💾 Vista una vez guardada (%.0fx%.0f)", bs.width, bs.height);
         }
     }
 }
 
 static void AZAVOHarvest(void) {
     if (![[NSUserDefaults standardUserDefaults] boolForKey:@"view_once"]) return;
+    // Foto: atrapar la imagen ya decodificada en pantalla (no hay archivo en disco).
     AZAHarvestScreen();
+    // Video (reserva): buscar un archivo de video recién escrito por sus bytes.
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSFileManager *fm = [NSFileManager defaultManager];
         NSMutableArray *roots = [NSMutableArray array];
         if (NSTemporaryDirectory()) [roots addObject:NSTemporaryDirectory()];
-        NSString *home = NSHomeDirectory();
-        if (home) [roots addObject:home];              // todo el contenedor de la app
         NSURL *grp = [fm containerURLForSecurityApplicationGroupIdentifier:@"group.a73a41ae9a791446.1-5"];
-        AZALog(@"🗂 grupo=%@", grp ? grp.path.lastPathComponent : @"NIL");
         if (grp) [roots addObject:grp.path];
         NSMutableArray *cands = [NSMutableArray array];
         for (NSString *r in roots) { int budget = 12000; AZAScanDirFresh(r, 40.0, cands, 6, &budget); }
+        // Solo nos interesa video aquí (la foto ya la agarra la pantalla).
+        [cands filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSArray *c, __unused id b){ return AZAIsVidType(c[2]); }]];
         [cands sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b){ return [a[1] compare:b[1]]; }];
-        AZALog(@"🗂 VO harvest: %lu candidatos frescos", (unsigned long)cands.count);
-        int shown = 0;
-        for (NSArray *c in cands) { if (shown++ >= 10) break;
-            AZALog(@"   • %.1fs %@ %lluKB  %@", [c[1] doubleValue], c[2], [c[3] unsignedLongLongValue]/1024, c[0]); }
-        if (cands.count) {
-            NSArray *best = cands[0];
-            AZAVOTrySaveTyped(best[0], best[2], @"harvest");
-        }
+        if (cands.count) AZAVOTrySaveTyped(cands[0][0], cands[0][2], @"video");
     });
 }
 
@@ -575,11 +573,10 @@ static void AZAVOHarvest(void) {
             gAZAVOViewerTS = CFAbsoluteTimeGetCurrent();
             gAZAVOViewerOpen = 1;
             AZALog(@"👁 Visor de medios detectado: %@ (captura ACTIVA)", name);
-            // Buscar el archivo descifrado recién escrito, con reintentos.
+            // Atrapar la foto/video del visor, con un reintento por si carga tarde.
             AZAVOHarvest();
-            for (double d = 0.6; d <= 4.0; d += 1.0)
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d * NSEC_PER_SEC)),
-                               dispatch_get_main_queue(), ^{ AZAVOHarvest(); });
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{ AZAVOHarvest(); });
             // Cerrar la ventana de captura a los 15s por si no aparece otra pantalla.
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(15.0 * NSEC_PER_SEC)),
                            dispatch_get_main_queue(), ^{ gAZAVOViewerOpen = 0; });
