@@ -4,70 +4,101 @@
 
 // =====================================================================
 // AZAWhats — Ver mensajes eliminados (anti-revoke)
-// Cuando el otro borra un mensaje "para todos", WhatsApp llama a
-//   createDummyForIncomingRevokeIfNeeded:payload:messageRevocationSignal:
-// para reemplazar el mensaje por "Se eliminó este mensaje". Si evitamos
-// que cree ese reemplazo (devolviendo nil), el mensaje original se queda.
 //
-// NOTA: el truco de otros tweaks de devolver nil en el PROCESADOR
-// (WADecryptedMessagePayloadMessageProcessorRevoke) crashea en esta versión
-// (el binario exige "must not return nil"). Por eso enganchamos createDummy,
-// que es seguro devolver nil ("no se necesita reemplazo").
+// Cuando el otro borra un mensaje "para todos", WhatsApp marca el mensaje
+// como "revocado" (isRevoked=YES) y lo pinta como "Se eliminó este mensaje".
+// Si hacemos que isRevoked devuelva NO, se muestra con su contenido original.
 //
-// Llave: anti_revoke (APAGADA por defecto; la activás vos a propósito).
+// Como isRevoked puede estar en varias clases (no solo WAMessage), lo
+// enganchamos en TODAS las clases que lo implementen (swizzle por runtime),
+// igual que hicimos con el "ver una vez".
+//
+// Además bloqueamos createDummyForIncomingRevokeIfNeeded (caso de revoke que
+// llega antes que el mensaje). Devolver nil ahí es seguro.
+//
+// Llave: anti_revoke.
 // =====================================================================
 
 static BOOL AZAAntiRevokeOn(void) {
     return [[NSUserDefaults standardUserDefaults] boolForKey:@"anti_revoke"];
 }
 
-// Guardamos la implementación original por clase (puede haber más de una).
-static NSMutableDictionary<NSString *, NSValue *> *gAZAROrig;
+// ---------- (1) isRevoked -> NO en TODAS las clases ----------
+static NSMutableDictionary<NSString *, NSValue *> *gAZARevOrig;
 
-// Reemplazo: si el anti-revoke está ON, no creamos el "mensaje eliminado".
+static BOOL AZAIsRevokedRepl(id self, SEL _cmd) {
+    // Buscar la implementación original de esta clase (o su superclase).
+    BOOL orig = NO;
+    Class k = object_getClass(self);
+    while (k) {
+        NSValue *v = gAZARevOrig[[NSString stringWithFormat:@"%s", class_getName(k)]];
+        if (v) { BOOL (*o)(id, SEL) = (BOOL (*)(id, SEL))[v pointerValue]; orig = o(self, _cmd); break; }
+        k = class_getSuperclass(k);
+    }
+    if (orig && AZAAntiRevokeOn()) {
+        static double last = 0;
+        double now = CFAbsoluteTimeGetCurrent();
+        if (now - last > 1.0) { last = now; AZALog(@"🚫 anti-revoke: isRevoked=YES en %s → devuelvo NO", class_getName(object_getClass(self))); }
+        return NO;
+    }
+    return orig;
+}
+
+static void AZASwizzleIsRevoked(void) {
+    gAZARevOrig = [NSMutableDictionary new];
+    SEL sel = @selector(isRevoked);
+    unsigned int n = 0;
+    Class *cls = objc_copyClassList(&n);
+    if (!cls) return;
+    int found = 0;
+    NSMutableArray *names = [NSMutableArray array];
+    for (unsigned int i = 0; i < n; i++) {
+        Class c = cls[i];
+        unsigned int mc = 0;
+        Method *ms = class_copyMethodList(c, &mc);
+        if (!ms) continue;
+        for (unsigned int j = 0; j < mc; j++) {
+            if (method_getName(ms[j]) == sel) {
+                const char *enc = method_getTypeEncoding(ms[j]);
+                if (enc && (enc[0] == 'c' || enc[0] == 'B')) {   // devuelve BOOL
+                    IMP orig = method_getImplementation(ms[j]);
+                    gAZARevOrig[[NSString stringWithFormat:@"%s", class_getName(c)]] = [NSValue valueWithPointer:(const void *)orig];
+                    method_setImplementation(ms[j], (IMP)AZAIsRevokedRepl);
+                    found++;
+                    if (names.count < 12) [names addObject:[NSString stringWithUTF8String:class_getName(c)]];
+                }
+                break;
+            }
+        }
+        free(ms);
+    }
+    free(cls);
+    AZALog(@"🧩 anti-revoke: isRevoked enganchado en %d clases: %@", found, [names componentsJoinedByString:@", "]);
+}
+
+// ---------- (2) createDummyForIncomingRevokeIfNeeded -> nil ----------
+static NSMutableDictionary<NSString *, NSValue *> *gAZADummyOrig;
+
 static id AZACreateDummyRepl(id self, SEL _cmd, id a, id b, id c) {
-    BOOL on = AZAAntiRevokeOn();
-    AZALog(@"↩️ createDummy llamado (anti_revoke=%d) en %s", on, class_getName(object_getClass(self)));
-    if (on) {
-        AZALog(@"🚫 anti-revoke: evité el borrado de un mensaje entrante");
-        return nil;   // "no se necesita dummy" → el mensaje original se mantiene
+    if (AZAAntiRevokeOn()) {
+        AZALog(@"🚫 anti-revoke: bloqueé createDummy (revoke-antes-del-mensaje)");
+        return nil;
     }
     Class k = object_getClass(self);
     while (k) {
-        NSString *key = [NSString stringWithFormat:@"%s", class_getName(k)];
-        NSValue *v = gAZAROrig[key];
-        if (v) {
-            id (*o)(id, SEL, id, id, id) = (id (*)(id, SEL, id, id, id))[v pointerValue];
-            return o(self, _cmd, a, b, c);
-        }
+        NSValue *v = gAZADummyOrig[[NSString stringWithFormat:@"%s", class_getName(k)]];
+        if (v) { id (*o)(id, SEL, id, id, id) = (id (*)(id, SEL, id, id, id))[v pointerValue]; return o(self, _cmd, a, b, c); }
         k = class_getSuperclass(k);
     }
     return nil;
 }
 
-// ---- El verdadero anti-revoke: cuando un mensaje YA recibido lo borran, WhatsApp
-// lo marca como "revocado" (isRevoked=YES) y lo pinta como "Se eliminó este mensaje".
-// Si devolvemos NO, se muestra con su contenido original (si WhatsApp aún lo tiene).
-%hook WAMessage
-- (BOOL)isRevoked {
-    BOOL o = %orig;
-    if (o && AZAAntiRevokeOn()) {
-        static double last = 0;
-        double now = CFAbsoluteTimeGetCurrent();
-        if (now - last > 1.5) { last = now; AZALog(@"🚫 anti-revoke: mensaje revocado → lo muestro igual"); }
-        return NO;
-    }
-    return o;
-}
-%end
-
-%ctor {
-    gAZAROrig = [NSMutableDictionary new];
+static void AZASwizzleCreateDummy(void) {
+    gAZADummyOrig = [NSMutableDictionary new];
     SEL sel = @selector(createDummyForIncomingRevokeIfNeeded:payload:messageRevocationSignal:);
     unsigned int n = 0;
     Class *cls = objc_copyClassList(&n);
     if (!cls) return;
-    int found = 0;
     for (unsigned int i = 0; i < n; i++) {
         Class c = cls[i];
         unsigned int mc = 0;
@@ -76,10 +107,8 @@ static id AZACreateDummyRepl(id self, SEL _cmd, id a, id b, id c) {
         for (unsigned int j = 0; j < mc; j++) {
             if (method_getName(ms[j]) == sel) {
                 IMP orig = method_getImplementation(ms[j]);
-                NSString *key = [NSString stringWithFormat:@"%s", class_getName(c)];
-                gAZAROrig[key] = [NSValue valueWithPointer:(const void *)orig];
+                gAZADummyOrig[[NSString stringWithFormat:@"%s", class_getName(c)]] = [NSValue valueWithPointer:(const void *)orig];
                 method_setImplementation(ms[j], (IMP)AZACreateDummyRepl);
-                found++;
                 AZALog(@"🧩 anti-revoke: enganchado createDummy en %s", class_getName(c));
                 break;
             }
@@ -87,5 +116,9 @@ static id AZACreateDummyRepl(id self, SEL _cmd, id a, id b, id c) {
         free(ms);
     }
     free(cls);
-    if (!found) AZALog(@"⚠️ anti-revoke: no encontré createDummyForIncomingRevoke (¿cambió la versión?)");
+}
+
+%ctor {
+    AZASwizzleIsRevoked();
+    AZASwizzleCreateDummy();
 }
