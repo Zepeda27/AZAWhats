@@ -87,6 +87,22 @@ static inline BOOL AZAOn(NSString *k) {
 }
 %end
 
+// ---- Ocultar la etiqueta "Reenviado" / "Reenviado muchas veces" ----
+%hook WAMessage
+- (BOOL)isForwarded {
+    if (AZAOn(@"hide_forwarded")) return NO;
+    return %orig;
+}
+- (BOOL)isForwardedPTT {
+    if (AZAOn(@"hide_forwarded")) return NO;
+    return %orig;
+}
+- (BOOL)isFrequentlyForwarded {
+    if (AZAOn(@"hide_forwarded")) return NO;
+    return %orig;
+}
+%end
+
 // =====================================================================
 // Protección anti-detección (viene activada de fábrica)
 // Evita que WhatsApp "note" el tweak inyectado y el jailbreak/sideload.
