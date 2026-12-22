@@ -118,7 +118,27 @@ static void AZASwizzleCreateDummy(void) {
     free(cls);
 }
 
+// ---------- Diagnóstico: listar los métodos de una clase ----------
+static void AZADumpMethods(const char *clsName) {
+    Class c = objc_getClass(clsName);
+    if (!c) { AZALog(@"🔬 %s: no existe", clsName); return; }
+    for (int level = 0; level < 3 && c; level++) {
+        unsigned int mc = 0;
+        Method *ms = class_copyMethodList(c, &mc);
+        NSMutableString *s = [NSMutableString string];
+        for (unsigned int j = 0; j < mc; j++) {
+            [s appendFormat:@"%s  ", sel_getName(method_getName(ms[j]))];
+            if (s.length > 300) { AZALog(@"🔬 %s: %@", class_getName(c), s); [s setString:@""]; }
+        }
+        if (s.length) AZALog(@"🔬 %s (%u mét): %@", class_getName(c), mc, s);
+        if (ms) free(ms);
+        c = class_getSuperclass(c);
+    }
+}
+
 %ctor {
     AZASwizzleIsRevoked();
     AZASwizzleCreateDummy();
+    // Volcar los métodos del procesador de revoke para encontrar el que borra.
+    AZADumpMethods("WADecryptedMessagePayloadMessageProcessorRevoke");
 }
