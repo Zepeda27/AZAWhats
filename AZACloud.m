@@ -12,6 +12,8 @@ NSError *AZAErr(NSString *es, NSString *en) {
     return [NSError errorWithDomain:@"AZARespaldo" code:1 userInfo:@{ NSLocalizedDescriptionKey: [AZATheme t:es en:en] }];
 }
 
+NSError *AZAStopped(void) { return AZAErr(@"Quedó en pausa.", @"Paused."); }
+
 #pragma mark - Llavero
 
 static NSMutableDictionary *AZAQuery(NSString *name) {
@@ -170,7 +172,7 @@ static NSData *AZARandom(size_t n) {
     return [a[@"allocated"] isKindOfClass:NSNumber.class] ? [a[@"allocated"] longLongValue] - [j[@"used"] longLongValue] : -1;
 }
 
-- (NSString *)upload:(NSURL *)file name:(NSString *)name progress:(void (^)(double))p error:(NSError **)e {
+- (NSString *)upload:(NSURL *)file name:(NSString *)name progress:(BOOL (^)(double))p error:(NSError **)e {
     unsigned long long size = [NSFileManager.defaultManager attributesOfItemAtPath:file.path error:nil].fileSize;
     NSDictionary *commit = @{ @"path": [@"/" stringByAppendingString:name], @"mode": @"overwrite", @"mute": @YES };
     if (size <= 8 << 20) {
@@ -188,12 +190,52 @@ static NSData *AZARandom(size_t n) {
         if (![self call:@"files/upload_session/append_v2" arg:@{ @"cursor": @{ @"session_id": sid, @"offset": @(at) }, @"close": @NO } body:d file:nil error:&ue]) {
             if (e) *e = ue; sid = nil; break;
         }
-        at += d.length; p((double)at / size);
+        at += d.length;
+        if (!p((double)at / size)) { if (e) *e = AZAStopped(); sid = nil; }
     }
     [in closeAndReturnError:nil];
     if (!sid) return nil;
     return [self call:@"files/upload_session/finish" arg:@{ @"cursor": @{ @"session_id": sid, @"offset": @(size) }, @"commit": commit }
                  body:NSData.data file:nil error:e] ? commit[@"path"] : nil;
+}
+- (NSArray<NSDictionary *> *)list:(NSError **)e {
+    NSMutableArray *out = [NSMutableArray array];
+    NSDictionary *j = [self call:@"files/list_folder" arg:@{ @"path": @"", @"limit": @1000 } body:nil file:nil error:e];
+    NSISO8601DateFormatter *iso = [NSISO8601DateFormatter new];
+    while (j) {
+        for (NSDictionary *f in j[@"entries"]) if ([f[@".tag"] isEqual:@"file"])
+            [out addObject:@{ @"id": f[@"path_lower"] ?: f[@"id"], @"name": f[@"name"], @"size": f[@"size"] ?: @0,
+                              @"date": [iso dateFromString:f[@"server_modified"] ?: @""] ?: NSDate.distantPast }];
+        if (![j[@"has_more"] boolValue]) break;
+        j = [self call:@"files/list_folder/continue" arg:@{ @"cursor": j[@"cursor"] } body:nil file:nil error:e];
+    }
+    if (!j) return nil;
+    [out sortUsingDescriptors:@[[NSSortDescriptor sortDescriptorWithKey:@"date" ascending:NO]]];
+    return out;
+}
+- (BOOL)download:(NSString *)i to:(NSURL *)file progress:(BOOL (^)(double))p error:(NSError **)e {
+    NSString *t = [self token:e]; if (!t) return NO;
+    NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://content.dropboxapi.com/2/files/download"]];
+    r.HTTPMethod = @"POST";
+    [r setValue:[@"Bearer " stringByAppendingString:t] forHTTPHeaderField:@"Authorization"];
+    NSData *a = [NSJSONSerialization dataWithJSONObject:@{ @"path": i } options:0 error:nil];
+    [r setValue:[[NSString alloc] initWithData:a encoding:NSUTF8StringEncoding] forHTTPHeaderField:@"Dropbox-API-Arg"];
+    __block BOOL ok = NO; __block NSError *err = nil;
+    dispatch_semaphore_t w = dispatch_semaphore_create(0);
+    NSURLSessionDownloadTask *task = [NSURLSession.sharedSession downloadTaskWithRequest:r completionHandler:^(NSURL *u, NSURLResponse *rs, NSError *er) {
+        err = er;
+        if (u && ((NSHTTPURLResponse *)rs).statusCode == 200) {
+            NSError *x = nil; [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+            ok = [NSFileManager.defaultManager moveItemAtURL:u toURL:file error:&x]; if (x) err = x;
+        }
+        dispatch_semaphore_signal(w);
+    }];
+    [task resume];
+    BOOL stop = NO;
+    while (dispatch_semaphore_wait(w, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2)))
+        if (!stop && !p(task.countOfBytesExpectedToReceive > 0 ? (double)task.countOfBytesReceived / task.countOfBytesExpectedToReceive : 0)) { stop = YES; [task cancel]; }
+    if (!ok && e) *e = stop ? AZAStopped() : err ?: AZAErr(@"Dropbox no entregó el archivo.", @"Dropbox didn't deliver the file.");
+    return ok;
 }
 - (BOOL)remove:(NSString *)i { return [self call:@"files/delete_v2" arg:@{ @"path": i } body:nil file:nil error:nil] != nil; }
 @end

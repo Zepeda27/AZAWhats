@@ -1,5 +1,6 @@
 #import "AZABackup.h"
 #import "AZACloud.h"
+#import "AZARestore.h"
 #import "AZANotes.h"
 #import "AZATheme.h"
 #import "AZALog.h"
@@ -28,6 +29,10 @@ static NSString *T(NSString *es, NSString *en) { return [AZATheme t:es en:en]; }
 - (NSURL *)containerURL;
 - (NSURL *)userContainerURL;
 - (NSURL *)messageDirectoryURLInAppGroup;
+- (NSURL *)stickerAssetURL;
+- (NSURL *)wallpaperDirectoryURL;
+- (NSURL *)signalDatabaseURL;
+- (NSArray<NSURL *> *)consumerBackedUpDatabaseURLsIncludingChatDBURL:(BOOL)chat;
 @end
 
 // WhatsApp crea uno de estos al abrirse: guardamos los que haya para saber dónde están los chats
@@ -35,6 +40,9 @@ static NSMutableArray *gManagers;
 static id (*gInit)(id, SEL, id);
 static id AZAInit(id self, SEL _cmd, id url) {
     id x = gInit(self, _cmd, url);
+    // Si hay una restauración preparada se aplica aquí: nadie ha abierto todavía las bases,
+    // porque para saber dónde están hace falta este objeto.
+    if (x) [AZARestore applyIfReady:[x containerURL]];
     if (x) @synchronized (gManagers) { if (gManagers.count < 8) [gManagers addObject:x]; }
     return x;
 }
@@ -45,12 +53,15 @@ __attribute__((constructor)) static void AZABackupHook(void) {
     (void)[AZABackup shared];
 }
 
-@implementation AZABackup { volatile BOOL _stop; UIBackgroundTaskIdentifier _bg; nw_path_monitor_t _net; BOOL _online, _wifi; NSDate *_tried; }
+@implementation AZABackup { volatile BOOL _stop; UIBackgroundTaskIdentifier _bg; nw_path_monitor_t _net; BOOL _online, _wifi; NSDate *_tried; NSString *_said; BOOL _paused; }
 
 + (instancetype)shared { static AZABackup *x; static dispatch_once_t o; dispatch_once(&o, ^{ x = [self new]; }); return x; }
 - (instancetype)init {
     if ((self = [super init])) {
         _bg = UIBackgroundTaskInvalid;
+        // Restos de una vez que se cerró la app a media copia
+        NSString *left = [NSTemporaryDirectory() stringByAppendingPathComponent:@"aza-respaldo"];
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [NSFileManager.defaultManager removeItemAtPath:left error:nil]; });
         [PREFS registerDefaults:@{ @"aza_bk_wifi": @YES, @"aza_bk_media": @YES }];
         _net = nw_path_monitor_create();
         nw_path_monitor_set_queue(_net, dispatch_get_main_queue());
@@ -77,15 +88,16 @@ __attribute__((constructor)) static void AZABackupHook(void) {
 - (BOOL)media { return [PREFS boolForKey:@"aza_bk_media"]; }
 - (void)setMedia:(BOOL)v { [PREFS setBool:v forKey:@"aza_bk_media"]; }
 - (NSDate *)last { return [PREFS objectForKey:@"aza_bk_last"]; }
-+ (NSArray<id<AZACloud>> *)clouds { return @[AZADropbox.shared]; }
-+ (id<AZACloud>)linked { for (id<AZACloud> c in [self clouds]) if (c.available && c.account) return c; return nil; }
++ (NSArray<id<AZACloud>> *)clouds { return @[AZAMega.shared, AZADropbox.shared]; }
++ (id)linked { for (id<AZACloud> c in [self clouds]) if (c.available && c.account) return c; return nil; }
 
 - (void)say:(NSString *)s {
+    @synchronized (self) { if (s && [s isEqualToString:_said]) return; _said = s; }
     dispatch_async(dispatch_get_main_queue(), ^{ self->_status = s; [[NSNotificationCenter defaultCenter] postNotificationName:kAZABackupChanged object:nil]; });
 }
 
 - (void)checkSchedule {
-    if (_running || !self.every || ![AZABackup linked] || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    if (_running || AZARestore.busy || !self.every || ![AZABackup linked] || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     if (!_online || (self.wifiOnly && !_wifi)) return;
     if (_tried && -_tried.timeIntervalSinceNow < 1800) return;           // si falló, no insistir enseguida
     NSDate *due = self.last ? [NSCalendar.currentCalendar dateByAddingUnit:self.every == 30 ? NSCalendarUnitMonth : NSCalendarUnitDay
@@ -110,6 +122,23 @@ __attribute__((constructor)) static void AZABackupHook(void) {
         if (u && [NSFileManager.defaultManager fileExistsAtPath:u.path]) return u;
     }
     return nil;
+}
++ (NSArray<NSURL *> *)databases {
+    id m = [self manager]; NSMutableArray *out = [NSMutableArray array];
+    if (!m) return out;
+    NSArray *all = [m respondsToSelector:@selector(consumerBackedUpDatabaseURLsIncludingChatDBURL:)]
+                 ? [m consumerBackedUpDatabaseURLsIncludingChatDBURL:YES] : @[[self find:@"ChatStorage.sqlite" in:m]];
+    NSString *secret = [m respondsToSelector:@selector(signalDatabaseURL)] ? [m signalDatabaseURL].lastPathComponent : @"Axolotl.sqlite";
+    for (NSURL *u in all)
+        if ([u isKindOfClass:NSURL.class] && ![u.lastPathComponent isEqual:secret] && ![u.lastPathComponent isEqual:@"Axolotl.sqlite"]) [out addObject:u];
+    return out;
+}
++ (NSDictionary<NSString *, NSURL *> *)mediaRoots {
+    id m = [self manager]; NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    if ([m respondsToSelector:@selector(messageDirectoryURLInAppGroup)]) d[@"Mensajes"] = [m messageDirectoryURLInAppGroup];
+    if ([m respondsToSelector:@selector(stickerAssetURL)]) d[@"Stickers"] = [m stickerAssetURL];
+    if ([m respondsToSelector:@selector(wallpaperDirectoryURL)]) d[@"Fondos"] = [m wallpaperDirectoryURL];
+    return d;
 }
 // Copia coherente aunque WhatsApp esté escribiendo en ese momento
 + (BOOL)copyDB:(NSURL *)from to:(NSURL *)to {
@@ -161,14 +190,13 @@ __attribute__((constructor)) static void AZABackupHook(void) {
     if (!dir) { if (e) *e = AZAErr(@"No pude preparar el respaldo.", @"Couldn't prepare the backup."); return nil; }
 
     NSMutableArray *got = [NSMutableArray array];
-    for (NSString *n in @[@"ChatStorage", @"ContactsV2", @"LID", @"Labels", @"CallHistory", @"Sticker",
-                          @"BackedUpKeyValue", @"BackedUpStorageDatabase", @"ExtChatDatabase"]) {
-        NSString *file = [n stringByAppendingString:@".sqlite"];
-        NSURL *u = [AZABackup find:file in:m];
-        if (u && [AZABackup copyDB:u to:[dir URLByAppendingPathComponent:file]]) [got addObject:n];
-        else [NSFileManager.defaultManager removeItemAtURL:[dir URLByAppendingPathComponent:file] error:nil];
+    for (NSURL *u in [AZABackup databases]) {
+        if (![NSFileManager.defaultManager fileExistsAtPath:u.path]) continue;
+        NSURL *to = [dir URLByAppendingPathComponent:u.lastPathComponent];
+        if ([AZABackup copyDB:u to:to]) [got addObject:u.lastPathComponent];
+        else { [NSFileManager.defaultManager removeItemAtURL:to error:nil]; AZALog(@"☁️ no pude copiar %@", u.lastPathComponent); }
     }
-    if (![got containsObject:@"ChatStorage"]) {
+    if (![got containsObject:@"ChatStorage.sqlite"]) {
         [NSFileManager.defaultManager removeItemAtURL:dir error:nil];
         if (e) *e = AZAErr(@"No pude copiar los chats.", @"Couldn't copy the chats."); return nil;
     }
@@ -196,7 +224,6 @@ static NSNumber *AZAMark(NSString *path, unsigned long long size) {
 }
 
 - (BOOL)sendMedia:(id<AZACloud>)c error:(NSError **)e {
-    NSURL *root = [[AZABackup manager] messageDirectoryURLInAppGroup];
     NSURL *store = [self doneFile:c];
     NSMutableData *raw = [NSMutableData dataWithContentsOfURL:store] ?: [NSMutableData data];
     NSMutableSet *done = [NSMutableSet set];
@@ -204,16 +231,21 @@ static NSNumber *AZAMark(NSString *path, unsigned long long size) {
 
     NSArray *keys = @[NSURLFileSizeKey, NSURLIsRegularFileKey];
     NSMutableArray<NSArray *> *todo = [NSMutableArray array]; unsigned long long total = 0, sent = 0;
-    NSString *base = [root.path stringByAppendingString:@"/"];
-    for (NSURL *u in [NSFileManager.defaultManager enumeratorAtURL:root includingPropertiesForKeys:keys
-                          options:NSDirectoryEnumerationSkipsHiddenFiles errorHandler:nil]) {
-        NSDictionary *v = [u resourceValuesForKeys:keys error:nil];
-        if (![v[NSURLIsRegularFileKey] boolValue] || ![u.path hasPrefix:base]) continue;
-        NSString *rel = [u.path substringFromIndex:base.length];
-        if ([rel hasPrefix:@"tmp"] || [rel hasSuffix:@".tmp"] || [rel hasSuffix:@".enc"]) continue;
-        unsigned long long s = [v[NSURLFileSizeKey] unsignedLongLongValue]; NSNumber *k = AZAMark(rel, s);
-        if (!s || [done containsObject:k]) continue;
-        [todo addObject:@[u, rel, @(s), k]]; total += s;
+    NSDictionary<NSString *, NSURL *> *roots = [AZABackup mediaRoots];
+    for (NSString *top in roots) {
+        NSString *base = [roots[top].URLByResolvingSymlinksInPath.path stringByAppendingString:@"/"];
+        for (NSURL *x in [NSFileManager.defaultManager enumeratorAtURL:roots[top] includingPropertiesForKeys:keys
+                              options:NSDirectoryEnumerationSkipsHiddenFiles errorHandler:nil]) {
+            NSURL *u = x.URLByResolvingSymlinksInPath;
+            NSDictionary *v = [u resourceValuesForKeys:keys error:nil];
+            if (![v[NSURLIsRegularFileKey] boolValue] || ![u.path hasPrefix:base]) continue;
+            NSString *rel = [u.path substringFromIndex:base.length];
+            if ([rel hasPrefix:@"tmp"] || [rel hasSuffix:@".tmp"] || [rel hasSuffix:@".enc"]) continue;
+            rel = [NSString stringWithFormat:@"%@/%@", top, rel];
+            unsigned long long s = [v[NSURLFileSizeKey] unsignedLongLongValue]; NSNumber *k = AZAMark(rel, s);
+            if (!s || [done containsObject:k]) continue;
+            [todo addObject:@[u, rel, @(s), k]]; total += s;
+        }
     }
     AZALog(@"☁️ multimedia nueva: %lu archivos, %.0f MB", (unsigned long)todo.count, total / 1048576.0);
     long long room = todo.count ? [c freeBytes] : -1;
@@ -229,7 +261,7 @@ static NSNumber *AZAMark(NSString *path, unsigned long long size) {
         NSInteger n = [PREFS integerForKey:[@"aza_bk_part_" stringByAppendingString:c.name]] + 1;
         NSURL *dir = [AZABackup freshFolder:[NSString stringWithFormat:@"Multimedia %04ld", (long)n]];
         unsigned long long size = 0; NSMutableData *marks = [NSMutableData data];
-        for (; i < todo.count && (!size || size + [todo[i][2] unsignedLongLongValue] <= kPart); i++) {
+        for (; i < todo.count && marks.length < 8 * 20000 && (!size || size + [todo[i][2] unsignedLongLongValue] <= kPart); i++) {
             NSURL *to = [dir URLByAppendingPathComponent:todo[i][1]];
             [NSFileManager.defaultManager createDirectoryAtURL:to.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
             if (![NSFileManager.defaultManager copyItemAtURL:todo[i][0] toURL:to error:nil]) continue;   // lo borraron mientras tanto
@@ -240,8 +272,9 @@ static NSNumber *AZAMark(NSString *path, unsigned long long size) {
         [NSFileManager.defaultManager removeItemAtURL:dir error:nil];
         if (!z) return NO;
         unsigned long long before = sent;
-        NSString *fid = [c upload:z name:z.lastPathComponent progress:^(double f) {
+        NSString *fid = [c upload:z name:z.lastPathComponent progress:^BOOL(double f) {
             [self say:[NSString stringWithFormat:T(@"Fotos y videos: %@ de %@", @"Photos and videos: %@ of %@"), [self size:before + (unsigned long long)(size * f)], [self size:total]]];
+            return !self->_stop;
         } error:e];
         [NSFileManager.defaultManager removeItemAtURL:z error:nil];
         if (!fid) return NO;
@@ -260,34 +293,42 @@ static NSNumber *AZAMark(NSString *path, unsigned long long size) {
 
 - (void)start:(BOOL)manual {
     id<AZACloud> c = [AZABackup linked];
-    if (_running || !c) return;
+    if (_running || !c || AZARestore.busy) return;
     if (!_online || (self.wifiOnly && !_wifi)) {
         [self say:_online ? T(@"Esperando Wi-Fi.", @"Waiting for Wi-Fi.") : T(@"Sin internet.", @"No internet.")]; return;
     }
-    _running = YES; _stop = NO; _tried = NSDate.date;
+    _running = YES; _stop = _paused = NO; _tried = NSDate.date;
     UIApplication *app = UIApplication.sharedApplication;
-    _bg = [app beginBackgroundTaskWithName:@"AZA respaldo" expirationHandler:^{ self->_stop = YES; [self endBG]; }];
+    _bg = [app beginBackgroundTaskWithName:@"AZA respaldo" expirationHandler:^{ self->_stop = YES; self->_paused = YES; [self endBG]; }];
+    if (manual) app.idleTimerDisabled = YES;
     [self say:T(@"Copiando los chats…", @"Copying chats…")];
     AZALog(@"☁️ respaldo: empieza (%@) en %@", manual ? @"a mano" : @"automático", c.name);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSError *e = nil;
-        NSURL *z = [self makeChats:&e];
-        NSString *fid = z ? [c upload:z name:z.lastPathComponent progress:^(double f) {
+        // Si se cortó a media subida de fotos, no volver a mandar los chats que se acaban de guardar
+        NSDate *sent = [PREFS objectForKey:@"aza_bk_chats"];
+        BOOL recent = !manual && self.media && sent && -sent.timeIntervalSinceNow < 6 * 3600 && (!self.last || [self.last compare:sent] == NSOrderedAscending);
+        NSURL *z = recent ? nil : [self makeChats:&e];
+        NSString *fid = z ? [c upload:z name:z.lastPathComponent progress:^BOOL(double f) {
             [self say:[NSString stringWithFormat:T(@"Subiendo los chats: %d%%", @"Uploading chats: %d%%"), (int)(f * 100)]];
+            return !self->_stop;
         } error:&e] : nil;
         if (z) [NSFileManager.defaultManager removeItemAtURL:z error:nil];
-        BOOL ok = fid != nil;
-        if (ok) {   // quedarse con las 3 últimas copias; solo se borran archivos que subimos nosotros
+        BOOL ok = recent || fid;
+        if (fid) {   // quedarse con las 3 últimas copias; solo se borran archivos que subimos nosotros
             NSString *k = [@"aza_bk_files_" stringByAppendingString:c.name];
             NSMutableArray *ids = [([PREFS arrayForKey:k] ?: @[]) mutableCopy];
             [ids addObject:fid];
             while (ids.count > 3) { if (![ids.firstObject isEqual:fid]) [c remove:ids.firstObject]; [ids removeObjectAtIndex:0]; }
             [PREFS setObject:ids forKey:k];
-            if (self.media) ok = [self sendMedia:c error:&e];
+            [PREFS setObject:NSDate.date forKey:@"aza_bk_chats"];
         }
+        if (ok && self.media) ok = [self sendMedia:c error:&e];
         AZALog(@"☁️ respaldo: %@", ok ? @"completo" : e.localizedDescription);
         dispatch_async(dispatch_get_main_queue(), ^{
             self->_running = NO;
+            if (manual) UIApplication.sharedApplication.idleTimerDisabled = NO;
+            if (self->_paused) self->_tried = nil;        // lo cortó iOS: seguir la próxima vez que se abra
             if (ok) [PREFS setObject:NSDate.date forKey:@"aza_bk_last"];
             [self say:ok ? nil : (e.localizedDescription ?: T(@"No se pudo completar.", @"Couldn't finish."))];
             [self endBG];
@@ -321,17 +362,19 @@ static NSNumber *AZAMark(NSString *path, unsigned long long size) {
     return @[@[@0, T(@"Nunca", @"Never"), @"xmark.circle"], @[@1, T(@"Diario", @"Daily"), @"sun.max"],
              @[@7, T(@"Semanal", @"Weekly"), @"calendar"], @[@30, T(@"Mensual", @"Monthly"), @"calendar.circle"]];
 }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 4; }
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? AZABackup.clouds.count : s == 1 ? 4 : 2; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 5; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? AZABackup.clouds.count : s == 1 ? 4 : s < 4 ? 2 : AZARestore.canUndo ? 4 : 3; }
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s {
-    return @[T(@"Dónde", @"Where"), T(@"Cada cuánto", @"How often"), T(@"Qué y cómo", @"What and how"), T(@"Ahora", @"Now")][s];
+    return @[T(@"Dónde", @"Where"), T(@"Cada cuánto", @"How often"), T(@"Qué y cómo", @"What and how"), T(@"Ahora", @"Now"), T(@"Restaurar", @"Restore")][s];
 }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
     AZABackup *b = AZABackup.shared;
     if (s == 1) return T(@"El iPhone no deja respaldar con WhatsApp cerrado: se hace solo al abrirlo, cuando ya toca.",
                          @"iPhone can't back up while WhatsApp is closed: it runs by itself when you open it and it's due.");
-    if (s == 2) return T(@"Siempre van los chats, contactos, llamadas, etiquetas y stickers. De las fotos, videos y audios solo se sube lo nuevo.",
-                         @"Chats, contacts, calls, labels and stickers are always included. For photos, videos and audio only new files are uploaded.");
+    if (s == 2) return T(@"Siempre va todo lo que WhatsApp necesita para recuperar los chats. De las fotos, videos y audios solo se sube lo nuevo.",
+                         @"Everything WhatsApp needs to recover chats is always included. For photos, videos and audio only new files are uploaded.");
+    if (s == 4) return AZARestore.status ?: T(@"Restaurar cambia los chats de este iPhone por los de la copia. Antes se guarda lo que tienes ahora, por si quieres deshacerlo.",
+                                             @"Restoring replaces the chats on this iPhone with the ones in the copy. What you have now is kept first, in case you want to undo it.");
     if (s != 3) return nil;
     if (b.status) return b.status;
     return b.last ? [T(@"Último respaldo: ", @"Last backup: ") stringByAppendingString:[NSDateFormatter localizedStringFromDate:b.last
@@ -356,6 +399,13 @@ static NSNumber *AZAMark(NSString *path, unsigned long long size) {
         c.accessoryView = w; c.selectionStyle = UITableViewCellSelectionStyleNone;
         c.textLabel.text = ip.row ? T(@"Solo con Wi-Fi", @"Wi-Fi only") : T(@"Fotos, videos y audios", @"Photos, videos and audio");
         icon = ip.row ? @"wifi" : @"photo.on.rectangle";
+    } else if (ip.section == 4) {
+        c.textLabel.text = @[T(@"Restaurar desde la nube", @"Restore from the cloud"), T(@"Restaurar desde un archivo", @"Restore from a file"),
+                             T(@"Recuperar fotos y videos", @"Recover photos and videos"), T(@"Deshacer la restauración", @"Undo the restore")][ip.row];
+        icon = @[@"icloud.and.arrow.down", @"folder", @"photo.on.rectangle", @"arrow.uturn.backward"][ip.row];
+        if (ip.row == 1) c.detailTextLabel.text = T(@"Un .zip guardado en el iPhone, MEGA, Dropbox…", @"A .zip saved on the iPhone, MEGA, Dropbox…");
+        if (AZARestore.busy && ip.row == 2) { c.textLabel.text = T(@"Detener", @"Stop"); icon = @"stop.circle"; }
+        c.textLabel.enabled = AZARestore.busy ? ip.row == 2 : (ip.row == 1 || ip.row == 3 || linked) && !b.running;
     } else if (ip.row == 0) {
         c.textLabel.text = b.running ? T(@"Detener", @"Stop") : T(@"Respaldar ahora", @"Back up now");
         c.textLabel.enabled = b.running || linked; icon = b.running ? @"stop.circle" : @"icloud.and.arrow.up";
@@ -378,7 +428,14 @@ static NSNumber *AZAMark(NSString *path, unsigned long long size) {
     if (ip.section == 0) {
         id<AZACloud> x = AZABackup.clouds[ip.row];
         if (!x.available) return;
-        if (!x.account) { [x linkFrom:self done:^(NSString *e) { [t reloadData]; if (e.length) [self tell:e]; }]; return; }
+        if (!x.account) {
+            [x linkFrom:self done:^(NSString *e) {
+                if (!e) for (id<AZACloud> o in AZABackup.clouds) if (o != x && o.account) [o unlink];    // una nube a la vez
+                [t reloadData];
+                if (e.length) [self tell:e];
+            }];
+            return;
+        }
         UIAlertController *a = [UIAlertController alertControllerWithTitle:x.account
             message:T(@"Los respaldos que ya subiste no se borran.", @"Backups already uploaded are not deleted.") preferredStyle:UIAlertControllerStyleAlert];
         [a addAction:[UIAlertAction actionWithTitle:T(@"Desvincular", @"Unlink") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *y) { [b stop]; [x unlink]; [t reloadData]; }]];
@@ -387,6 +444,12 @@ static NSNumber *AZAMark(NSString *path, unsigned long long size) {
     } else if (ip.section == 1) {
         b.every = [[self freqs][ip.row][0] integerValue]; [t reloadData];
         if (b.every && ![AZABackup linked]) [self tell:T(@"Para que se haga solo, vincula primero una nube.", @"Link a cloud first so it can run by itself.")];
+    } else if (ip.section == 4) {
+        if (AZARestore.busy) { if (ip.row == 2) [AZARestore stop]; return; }
+        if (b.running) { [self tell:T(@"Espera a que termine el respaldo o detenlo.", @"Wait for the backup to finish or stop it.")]; return; }
+        if ((ip.row == 0 || ip.row == 2) && ![AZABackup linked]) { [self tell:T(@"Vincula primero una nube.", @"Link a cloud first.")]; return; }
+        if (ip.row == 0) [AZARestore fromCloud:self]; else if (ip.row == 1) [AZARestore fromFile:self];
+        else if (ip.row == 2) [AZARestore mediaFromCloud:self]; else [AZARestore undo:self];
     } else if (ip.section == 3 && ip.row == 0) {
         if (b.running) [b stop]; else if ([AZABackup linked]) [b start:YES]; else [self tell:T(@"Vincula primero una nube.", @"Link a cloud first.")];
     } else if (ip.section == 3 && !_busy) {

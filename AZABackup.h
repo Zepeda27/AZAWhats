@@ -13,6 +13,13 @@ extern NSString *const kAZABackupChanged;     // cambió el estado o el avance
 - (void)start:(BOOL)manual;
 - (void)stop;
 - (void)exportChats:(void (^)(NSURL *zip, NSString *error))done;   // para guardarlo a mano en otra app
+// Para restaurar
++ (id)manager;                                              // WALocalStorageURLManager que tiene los chats
++ (NSArray<NSURL *> *)databases;                            // las mismas que WhatsApp mete en su propio respaldo
++ (NSDictionary<NSString *, NSURL *> *)mediaRoots;          // carpeta dentro del .zip -> carpeta de WhatsApp
++ (id)linked;                                               // nube vinculada (id<AZACloud>) o nil
++ (NSURL *)freshFolder:(NSString *)name;                    // carpeta temporal vacía
++ (BOOL)copyDB:(NSURL *)from to:(NSURL *)to;
 @end
 
 @interface AZABackupController : UITableViewController
