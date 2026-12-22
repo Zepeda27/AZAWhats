@@ -208,7 +208,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"fake_location": @"mappin.and.ellipse", @"fake_route": @"location.north.line",
             @"saved_locations": @"bookmark", @"location_history": @"clock.arrow.circlepath",
             // Contactos
-            @"fake_contact": @"person.crop.circle.badge.questionmark",
+            @"fake_contact": @"person.crop.circle.badge.questionmark", @"online_ring": @"person.crop.circle.badge.checkmark",
             // Respaldo
             @"backup_export": @"arrow.up.doc", @"backup_import": @"arrow.down.doc",
             @"backup_auto": @"externaldrive.badge.timemachine",
@@ -308,6 +308,7 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Historial de ubicaciones", @"Location history"), @"location_history"),
         ]),
         S(L(@"Contactos", @"Contacts"), @"person.crop.circle", @[
+            T(L(@"Contorno verde si está en línea", @"Green outline when online"), L(@"En la foto, en la lista de chats", @"On the photo, in the chat list"), @"online_ring", NO),
             B(L(@"Contacto falso", @"Fake contact"), @"fake_contact"),
         ]),
         S(L(@"Respaldo", @"Backup"), @"arrow.clockwise.icloud", @[
