@@ -7,7 +7,7 @@ static NSString *const kAZAPrefChanged = @"AZAPrefChanged";
 // y no se pueden activar. Al conectar una, quitarla de esta lista.
 static inline NSArray<NSString *> *AZAPendingKeys(void) {
     return @[
-            @"scheduled_avail", @"exceptions", @"status_ring", @"schedule_msg", @"auto_reply",
+            @"scheduled_avail", @"exceptions", @"status_ring", @"auto_reply",
             @"translator", @"time_capsule", @"chat_stats", @"search_by_date", @"self_destruct",
             @"audio_speed", @"record_calls", @"file_viewer", @"transcribe_audio", @"pip_video",
             @"chat_bubble", @"intruder_photo", @"emergency_wipe",

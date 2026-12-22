@@ -7,6 +7,7 @@
 #import "AZAVersion.h"
 #import "AZAPrefs.h"
 #import "AZATools.h"
+#import "AZANotes.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // Tipos de fila
@@ -180,12 +181,15 @@ static NSString *AZAIconFor(NSString *key) {
             // Mensajes
             @"anti_revoke": @"trash.slash", @"view_once": @"1.circle",
             @"hide_forwarded": @"arrowshape.turn.up.right", @"forward_no_label": @"paperplane", @"confirm_call": @"phone",
-            @"schedule_msg": @"calendar", @"auto_reply": @"bubble.left.and.bubble.right",
+            @"confirm_voice": @"mic.circle", @"confirm_sticker": @"face.smiling",
+            @"chat_notes": @"note.text", @"notes_list": @"list.bullet.rectangle",
+            @"quick_replies": @"bolt", @"quick_list": @"text.badge.plus",
+            @"auto_reply": @"bubble.left.and.bubble.right",
             @"translator": @"globe", @"time_capsule": @"hourglass",
             @"unlimited_forward": @"arrow.up.right", @"chat_stats": @"chart.bar",
             @"search_by_date": @"calendar.badge.clock", @"self_destruct": @"timer",
             // Multimedia
-            @"always_hd": @"photo", @"audio_speed": @"gauge",
+            @"always_hd": @"photo", @"send_original": @"doc.badge.arrow.up", @"audio_speed": @"gauge",
             @"record_calls": @"recordingtape", @"file_viewer": @"folder",
             @"transcribe_audio": @"text.bubble", @"pip_video": @"pip",
             @"chat_bubble": @"bubble.left.circle",
@@ -251,7 +255,12 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Ocultar \"Reenviado\"", @"Hide \"Forwarded\""), L(@"Solo en tu teléfono", @"Only on your phone"), @"hide_forwarded", NO),
             T(L(@"Reenviar sin etiqueta", @"Forward without label"), L(@"A la otra persona no le sale \"Reenviado\"", @"The other person won't see \"Forwarded\""), @"forward_no_label", NO),
             T(L(@"Confirmar antes de llamar", @"Confirm before calling"), nil, @"confirm_call", NO),
-            T(L(@"Programar mensajes", @"Schedule messages"), nil, @"schedule_msg", NO),
+            T(L(@"Confirmar nota de voz", @"Confirm voice note"), L(@"Al soltar el micrófono puedes oírla, borrarla o enviarla", @"When you release the mic you can play, delete or send it"), @"confirm_voice", NO),
+            T(L(@"Confirmar sticker", @"Confirm sticker"), L(@"Pregunta antes de enviarlo", @"Asks before sending it"), @"confirm_sticker", NO),
+            T(L(@"Pendientes en chat", @"Chat to-dos"), L(@"Deja presionado el nombre del contacto para anotar", @"Long-press the contact name to add a note"), @"chat_notes", NO),
+            B(L(@"Mis pendientes", @"My to-dos"), @"notes_list"),
+            T(L(@"Respuestas rápidas", @"Quick replies"), L(@"Escribe /palabra y un espacio", @"Type /word and a space"), @"quick_replies", NO),
+            B(L(@"Editar respuestas rápidas", @"Edit quick replies"), @"quick_list"),
             T(L(@"Respuestas automáticas", @"Auto replies"), nil, @"auto_reply", NO),
             T(L(@"Traductor en el chat (ES/EN)", @"In-chat translator (ES/EN)"), nil, @"translator", NO),
             T(L(@"Cápsula del tiempo", @"Time capsule"), nil, @"time_capsule", NO),
@@ -262,6 +271,7 @@ static NSString *AZAIconFor(NSString *key) {
         ]),
         S(L(@"Multimedia", @"Media"), @"photo.on.rectangle", @[
             T(L(@"Enviar siempre en HD", @"Always send in HD"), L(@"Fotos y videos", @"Photos and videos"), @"always_hd", NO),
+            T(L(@"Enviar sin comprimir", @"Send uncompressed"), L(@"El archivo original, llega como documento", @"The original file, arrives as a document"), @"send_original", NO),
             T(L(@"Velocidad de audios", @"Audio speed"), nil, @"audio_speed", NO),
             T(L(@"Grabar llamadas", @"Record calls"), nil, @"record_calls", NO),
             B(L(@"Visor de archivos", @"File viewer"), @"file_viewer"),
@@ -533,6 +543,8 @@ static NSString *AZAIconFor(NSString *key) {
 - (void)openCert    { [self azaOpenURL:@"https://t.me/Zfull27"]; }
 - (void)openGithub  { [self azaOpenURL:@"https://github.com/Zepeda27/AZAWhats"]; }
 - (void)aza_news    { [self azaPush:[AZANewsController new]]; }
+- (void)notes_list  { [self azaPush:[AZANotesController new]]; }
+- (void)quick_list  { [self azaPush:[AZAQuickController new]]; }
 
 #pragma mark - Respaldo de ajustes
 
