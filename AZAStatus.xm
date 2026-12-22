@@ -464,8 +464,66 @@ static void AZAScanDirFresh(NSString *dir, double maxAge, NSMutableArray *out, i
     }
 }
 
+// ===== Cosecha EN PANTALLA: la imagen ya decodificada (no hay archivo en disco) =====
+// Recorre toda la jerarquía visual buscando imágenes: UIImageView.image y
+// CALayer.contents (CGImage). Registra cada una con su clase y tamaño, y guarda
+// la más grande (la foto real, no íconos ni el fondo chico).
+static NSMutableSet *gAZAScrSaved;
+
+static void AZAWalkImages(UIView *v, NSMutableArray *out) {
+    if (!v) return;
+    if ([v isKindOfClass:[UIImageView class]]) {
+        UIImage *im = ((UIImageView *)v).image;
+        if (im && im.size.width >= 120 && im.size.height >= 120)
+            [out addObject:@[im, NSStringFromClass([v class]), [NSValue valueWithCGSize:im.size]]];
+    }
+    id c = v.layer.contents;
+    if (c && CFGetTypeID((__bridge CFTypeRef)c) == CGImageGetTypeID()) {
+        CGImageRef cg = (__bridge CGImageRef)c;
+        size_t w = CGImageGetWidth(cg), h = CGImageGetHeight(cg);
+        if (w >= 120 && h >= 120) {
+            UIImage *im = [UIImage imageWithCGImage:cg];
+            if (im) [out addObject:@[im, [NSStringFromClass([v class]) stringByAppendingString:@".layer"],
+                                     [NSValue valueWithCGSize:CGSizeMake(w, h)]]];
+        }
+    }
+    for (UIView *s in v.subviews) AZAWalkImages(s, out);
+}
+
+static void AZAHarvestScreen(void) {
+    if (![[NSUserDefaults standardUserDefaults] boolForKey:@"view_once"]) return;
+    NSMutableArray *imgs = [NSMutableArray array];
+    for (UIWindow *w in UIApplication.sharedApplication.windows) {
+        if (w.hidden || w.bounds.size.height < 100) continue;
+        AZAWalkImages(w, imgs);
+    }
+    // ordenar por área descendente
+    [imgs sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b){
+        CGSize sa = [a[2] CGSizeValue], sb = [b[2] CGSizeValue];
+        double aa = sa.width*sa.height, ab = sb.width*sb.height;
+        return (aa > ab) ? NSOrderedAscending : (aa < ab ? NSOrderedDescending : NSOrderedSame);
+    }];
+    AZALog(@"🖥 pantalla: %lu imágenes", (unsigned long)imgs.count);
+    int shown = 0;
+    for (NSArray *c in imgs) { if (shown++ >= 8) break;
+        CGSize s = [c[2] CGSizeValue];
+        AZALog(@"   • %.0fx%.0f  %@", s.width, s.height, c[1]); }
+    if (imgs.count) {
+        UIImage *best = imgs[0][0];
+        CGSize bs = [imgs[0][2] CGSizeValue];
+        NSString *k = [NSString stringWithFormat:@"scr-%.0fx%.0f", bs.width, bs.height];
+        if (!gAZAScrSaved) gAZAScrSaved = [NSMutableSet new];
+        if (![gAZAScrSaved containsObject:k]) {
+            [gAZAScrSaved addObject:k];
+            UIImageWriteToSavedPhotosAlbum(best, nil, nil, NULL);
+            AZALog(@"💾 VO pantalla FOTO %@ (%.0fx%.0f)", imgs[0][1], bs.width, bs.height);
+        }
+    }
+}
+
 static void AZAVOHarvest(void) {
     if (![[NSUserDefaults standardUserDefaults] boolForKey:@"view_once"]) return;
+    AZAHarvestScreen();
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSFileManager *fm = [NSFileManager defaultManager];
         NSMutableArray *roots = [NSMutableArray array];

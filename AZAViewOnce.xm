@@ -260,6 +260,21 @@ static int AZASwizzleBool(SEL sel) {
     if (AZAVOActive() && data.length > 20000 && r) { AZALog(@"🖼 UIImage init(data) len=%lu", (unsigned long)data.length); AZASaveUIImage((UIImage *)r); }
     return r;
 }
+// WhatsApp puede decodificar a CGImage y envolverlo en UIImage para mostrarlo.
++ (UIImage *)imageWithCGImage:(CGImageRef)cg {
+    UIImage *r = %orig;
+    if (AZAVOActive() && r && r.size.width > 150 && r.size.height > 150) {
+        AZALog(@"🖼 UIImage(CGImage) %.0fx%.0f", r.size.width, r.size.height); AZASaveUIImage(r);
+    }
+    return r;
+}
+- (id)initWithCGImage:(CGImageRef)cg {
+    id r = %orig;
+    if (AZAVOActive() && r && ((UIImage *)r).size.width > 150 && ((UIImage *)r).size.height > 150) {
+        AZALog(@"🖼 UIImage init(CGImage) %.0fx%.0f", ((UIImage *)r).size.width, ((UIImage *)r).size.height); AZASaveUIImage((UIImage *)r);
+    }
+    return r;
+}
 %end
 
 %hook NSData
