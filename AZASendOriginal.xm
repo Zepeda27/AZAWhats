@@ -31,7 +31,9 @@
 - (BOOL)hasEdits;
 - (id)userContext;
 - (NSUndoManager *)undoManager;
-+ (id)itemWithDocument:(id)doc userContext:(id)ctx;
+// WAMultiSendDocumentItem. Ojo: itemWithDocument:userContext: NO sirve aquí; si el archivo
+// es foto o video devuelve otra vez una foto normal, y el archivo se borra antes de salir.
+- (id)initWithDocument:(id)doc origin:(NSUInteger)origin userContext:(id)ctx;
 // WADocumentAttachment
 - (id)initWithFileURL:(NSURL *)u transferOwnership:(BOOL)own;
 // Remitente y destinatarios
@@ -161,7 +163,7 @@ static void AZAHud(BOOL show) {
 // Al enviar: cambiar las fotos marcadas por documentos y seguir normal
 // ---------------------------------------------------------------------
 static void (*gShared)(id, SEL, id) = NULL;
-static Ivar gItems = NULL, gChats = NULL;
+static Ivar gItems = NULL, gChats = NULL, gErrors = NULL;
 
 static void AZASharedSend(id self, SEL _cmd, id completion) {
     NSArray *items = object_getIvar(self, gItems), *chats = object_getIvar(self, gChats);
@@ -183,7 +185,7 @@ static void AZASharedSend(id self, SEL _cmd, id completion) {
     if (!ok) { gShared(self, _cmd, completion); return; }
 
     id done = [completion copy];
-    Class Item = objc_getClass("WAMultiSendMediaItem"), Doc = objc_getClass("WADocumentAttachment");
+    Class Item = objc_getClass("WAMultiSendDocumentItem"), Doc = objc_getClass("WADocumentAttachment");
     NSMutableDictionary<NSNumber *, NSURL *> *files = [NSMutableDictionary dictionary];
     dispatch_group_t g = dispatch_group_create();
     [todo enumerateIndexesUsingBlock:^(NSUInteger i, BOOL *stop) {
@@ -203,8 +205,15 @@ static void AZASharedSend(id self, SEL _cmd, id completion) {
             NSURL *u = files[@(i)];
             id old = items[i];
             id doc = u ? [[Doc alloc] initWithFileURL:u transferOwnership:YES] : nil;
-            id neu = doc ? [Item itemWithDocument:doc userContext:[old userContext]] : nil;
-            if (!neu) return;                        // sin original: esa se va normal
+            // 10 = el mismo origen que usa WhatsApp al adjuntar un documento
+            id neu = doc ? [[Item alloc] initWithDocument:doc origin:10 userContext:[old userContext]] : nil;
+            if (![neu isKindOfClass:Item]) {         // sin original: esa se va normal
+                AZALog(@"📄 %lu sin original (archivo=%d), va normal", (unsigned long)i, u != nil);
+                return;
+            }
+            NSNumber *size = nil;
+            [u getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
+            AZALog(@"📄 documento: .%@, %.1f MB", u.pathExtension, size.doubleValue / 1048576.0);
             id text = [old respondsToSelector:@selector(textIfPresent)] ? [old textIfPresent] : nil;
             if (text) [neu setText:text];
             out[i] = neu; n++;
@@ -215,6 +224,10 @@ static void AZASharedSend(id self, SEL _cmd, id completion) {
         }
         AZALog(@"📄 sin comprimir: %d de %lu", n, (unsigned long)todo.count);
         gShared(self, _cmd, done);
+        if (n && gErrors) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            NSArray *e = object_getIvar(self, gErrors);
+            if ([e isKindOfClass:NSArray.class] && e.count) AZALog(@"📄 WhatsApp dio error al enviar: %@", e.firstObject);
+        });
     });
 }
 
@@ -311,8 +324,9 @@ static BOOL AZAOriginalInstall(void) {
     Class S = objc_getClass("WAMultiSendMediaItemSender"), P = objc_getClass("WAMultiSendPreviewViewController");
     gItems = S ? class_getInstanceVariable(S, "_items") : NULL;
     gChats = S ? class_getInstanceVariable(S, "_chatSessions") : NULL;
+    gErrors = S ? class_getInstanceVariable(S, "_errors") : NULL;
     BOOL parts = gItems && gChats
-        && [objc_getClass("WAMultiSendMediaItem") respondsToSelector:@selector(itemWithDocument:userContext:)]
+        && [objc_getClass("WAMultiSendDocumentItem") instancesRespondToSelector:@selector(initWithDocument:origin:userContext:)]
         && [objc_getClass("WADocumentAttachment") instancesRespondToSelector:@selector(initWithFileURL:transferOwnership:)];
     BOOL send = parts && AZASwapO(S, @"sharedSendWithCompletion:", (IMP)AZASharedSend, (void **)&gShared);
     BOOL btn = NO;
