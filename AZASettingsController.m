@@ -26,6 +26,7 @@
 #import "AZAPlaces.h"
 #import "AZAGuest.h"
 #import "AZAWords.h"
+#import "AZAPins.h"
 #import "AZAAwake.h"
 #import <objc/message.h>
 
@@ -209,7 +210,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"chat_notes": @"note.text", @"notes_list": @"list.bullet.rectangle",
             @"quick_replies": @"bolt", @"quick_list": @"text.badge.plus",
             @"auto_reply": @"bubble.left.and.bubble.right",
-            @"translator": @"globe", @"auto_translate": @"character.bubble", @"undo_send": @"arrow.uturn.backward.circle", @"undo_secs": @"timer", @"keywords": @"bell.and.waveform", @"keyword_list": @"text.magnifyingglass", @"time_capsule": @"hourglass",
+            @"translator": @"globe", @"auto_translate": @"character.bubble", @"undo_send": @"arrow.uturn.backward.circle", @"undo_secs": @"timer", @"more_pins": @"pin", @"pins_list": @"list.star", @"keywords": @"bell.and.waveform", @"keyword_list": @"text.magnifyingglass", @"time_capsule": @"hourglass",
             @"unlimited_forward": @"arrow.up.right", @"chat_stats": @"chart.bar",
             @"waiting": @"bubble.left.and.exclamationmark.bubble.right", @"self_destruct": @"timer",
             // Multimedia
@@ -276,6 +277,8 @@ static NSString *AZAIconFor(NSString *key) {
         ]),
         S(L(@"Mensajes", @"Messages"), @"message", @[
             BS(L(@"Te esperan", @"Waiting for you"), L(@"A quién no le has contestado todavía", @"Who you haven't replied to yet"), @"waiting"),
+            T(L(@"Más chats fijos", @"More pinned chats"), L(@"Los que quieras, en una fila de fotos arriba de Chats", @"As many as you like, in a row of photos above Chats"), @"more_pins", NO),
+            BS(L(@"Elegir mis chats fijos", @"Choose my pinned chats"), AZAPinsCount() ? [NSString stringWithFormat:L(@"Ahora: %lu", @"Now: %lu"), (unsigned long)AZAPinsCount()] : nil, @"pins_list"),
             BS(L(@"Cápsula del tiempo", @"Time capsule"), L(@"Escribe hoy un mensaje que se abre otro día", @"Write a message today that opens another day"), @"time_capsule"),
             T(L(@"Ver mensajes eliminados", @"See deleted messages"), nil, @"anti_revoke", NO),
             T(L(@"Guardar vistas una vez", @"Save view-once"), nil, @"view_once", NO),
@@ -539,6 +542,7 @@ static NSDate *gDeclinedAt = nil;
         }
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self buildModel]; [self.tableView reloadData]; });
     }
+    if (sw.on && [row.key isEqualToString:@"more_pins"] && !AZAPinsCount()) [self pins_list];
     if (sw.on && [row.key isEqualToString:@"keywords"]) {
         AZAAskAlerts(^(BOOL ok) {
             if (!ok) [self alert:[AZATheme t:@"Faltan las notificaciones" en:@"Notifications are off"] message:[AZATheme t:@"Dale permiso a WhatsApp en Ajustes para que pueda avisarte." en:@"Allow them for WhatsApp in Settings so it can alert you."]];
@@ -649,6 +653,7 @@ static NSDate *gDeclinedAt = nil;
 }
 - (void)waiting      { [self azaPush:[AZAWaitingController new]]; }
 - (void)time_capsule { [self azaPush:[AZACapsulesController new]]; }
+- (void)pins_list    { [self azaPush:[AZAPinsController new]]; }
 - (void)keyword_list { [self azaPush:[AZAWordsController new]]; }
 - (void)undo_secs {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:[AZATheme t:@"¿Cuánto tiempo para arrepentirte?" en:@"How long to change your mind?"] message:nil preferredStyle:UIAlertControllerStyleAlert];

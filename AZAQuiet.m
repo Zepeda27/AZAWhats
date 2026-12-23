@@ -4,6 +4,7 @@
 #import "AZAAlerts.h"
 #import "AZAChats.h"
 #import "AZAGuest.h"
+#import "AZAPins.h"
 #import "AZAPrefs.h"
 #import "AZAPrivacy.h"
 #import "AZATheme.h"
@@ -47,8 +48,8 @@ static NSArray *(*oActions)(id, SEL, id, id);
 static NSArray *nActions(id self, SEL _cmd, id session, id view) {
     NSArray *all = oActions(self, _cmd, session, view);
     Class act = objc_getClass("WAAction");
-    BOOL quiet = AZAPrefOn(@"quiet_read"), guest = AZAPrefOn(@"guest_mode");
-    if (!(quiet || guest) || ![all isKindOfClass:NSArray.class] || !all.count || !session || ![all.firstObject isKindOfClass:act]) return all;
+    BOOL quiet = AZAPrefOn(@"quiet_read"), guest = AZAPrefOn(@"guest_mode"), pin = AZAPrefOn(@"more_pins");
+    if (!(quiet || guest || pin) || ![all isKindOfClass:NSArray.class] || !all.count || !session || ![all.firstObject isKindOfClass:act]) return all;
     if ([session respondsToSelector:@selector(isNewsletterChat)] && [session isNewsletterChat]) return all;
     NSMutableArray *mine = [NSMutableArray array];
     void (^add)(NSString *, NSString *, void (^)(void)) = ^(NSString *title, NSString *icon, void (^go)(void)) {
@@ -57,6 +58,15 @@ static NSArray *nActions(id self, SEL _cmd, id session, id view) {
         }];
         if (a) [mine addObject:a];
     };
+    if (pin) {
+        NSString *jid = AZAJidText(session);
+        BOOL on = AZAPinned(jid, nil);
+        add(on ? T(@"Quitar de arriba", @"Remove from top") : T(@"Fijar arriba", @"Pin on top"), on ? @"pin.slash" : @"pin.circle", ^{
+            NSString *id_ = jid, *other = nil;
+            for (AZAChat *c in AZAChatList()) if ([c.jid isEqual:jid] || [c.other isEqual:jid]) { id_ = c.jid; other = c.other; break; }
+            AZAPinSet(id_, other, !on);
+        });
+    }
     if (quiet) add(T(@"Leer sin marcar", @"Read without marking"), @"book", ^{ AZAReadQuietly(session); });
     if (guest) add(T(@"Prestar solo este chat", @"Lend only this chat"), @"person.badge.key", ^{
         NSString *jid = AZAJidText(session), *other = nil;

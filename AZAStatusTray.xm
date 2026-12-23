@@ -5,6 +5,7 @@
 #import "AZALog.h"
 #import "AZATheme.h"
 #import "AZABackup.h"
+#import "AZAPins.h"
 
 // =====================================================================
 // AZAWhats — Estados arriba en Chats (status_tray)
@@ -21,6 +22,7 @@
 //           restricciones. Los filtros llenan todo el alto y quedan centrados, así
 //           que NO basta mover contentView: el hueco se suma a su restricción de
 //           arriba (topConstraint) y la fila crece sola.
+//           En ese mismo hueco va la fila de chats fijos (AZAPins.m), debajo del panel.
 //   Datos:  userContext.statusStorage  -> WAStatusInfoModel por contacto
 //   Abrir:  statusViewerViewControllerProvider (el visor normal de WhatsApp)
 // =====================================================================
@@ -93,7 +95,8 @@ static NSString *const kFold = @"status_tray_folded";
 static BOOL AZAFolded(void) { return [NSUserDefaults.standardUserDefaults boolForKey:kFold]; }
 static BOOL AZATrayOn(void) { return AZAPrefOn(@"status_tray") && !AZAPrefOn(@"status_tray_top"); }
 static CGFloat AZAPanelH(void) { return AZAFolded() ? 40 : kCardH + 2 * kPad; }
-static CGFloat AZAExtra(void) { return AZAPanelH() + 8; }           // 4 arriba, 4 abajo
+static BOOL AZARowOn(void) { return AZATrayOn() || AZAPinsOn(); }
+static CGFloat AZAExtra(void) { return (AZATrayOn() ? AZAPanelH() + 8 : 0) + (AZAPinsOn() ? AZAPinsHeight() + 6 : 0); }      // panel: 4 arriba, 4 abajo
 
 static UIColor *AZAInk(CGFloat dark, CGFloat light) {               // blanco en oscuro, negro en claro
     return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
@@ -595,7 +598,8 @@ static void AZAShow(void) { for (AZAStoryBar *b in gBars.allObjects) [b refresh]
 
 #pragma mark - Lugar en la lista
 
-static char kBar;
+static char kBar, kPinRow;
+static NSHashTable *gPinRows;
 static CGFloat gPlain = 0;            // alto normal de los filtros, si hay que fijarlo a mano
 @interface WAChatListTableViewCellChipButtons : UITableViewCell
 @end
@@ -643,7 +647,7 @@ static BOOL AZAGap(UITableViewCell *cell, CGFloat gap) {
 - (double)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
     double h = %orig;
     // Automática: la mide la celda (abajo). Con altura fija, sumarla aquí.
-    if ((h > 1 || gPlain > 1) && AZATrayOn() && [ip isEqual:[(id)self indexPathForFiltersRow]]) return MAX(h, gPlain) + AZAExtra();
+    if ((h > 1 || gPlain > 1) && AZARowOn() && [ip isEqual:[(id)self indexPathForFiltersRow]]) return MAX(h, gPlain) + AZAExtra();
     return h;
 }
 - (void)viewDidAppear:(BOOL)animated {
@@ -654,7 +658,7 @@ static BOOL AZAGap(UITableViewCell *cell, CGFloat gap) {
 
 %hook WAChatListTableViewCellChipButtons
 - (CGSize)systemLayoutSizeFittingSize:(CGSize)t withHorizontalFittingPriority:(UILayoutPriority)hp verticalFittingPriority:(UILayoutPriority)vp {
-    CGFloat gap = AZATrayOn() ? AZAExtra() : 0;
+    CGFloat gap = AZAExtra();
     BOOL held = AZAGap(self, gap);
     CGSize s = %orig;
     if (!held && s.height >= 1) s.height += gap;        // plan B: sin restricción, se suma a mano
@@ -665,17 +669,18 @@ static BOOL AZAGap(UITableViewCell *cell, CGFloat gap) {
     return s;
 }
 - (void)layoutSubviews {
-    BOOL held = AZAGap(self, AZATrayOn() ? AZAExtra() : 0);
+    BOOL held = AZAGap(self, AZAExtra());
     %orig;
     AZAStoryBar *bar = objc_getAssociatedObject(self, &kBar);
+    AZAPinsRow *pins = objc_getAssociatedObject(self, &kPinRow);
     CGFloat extra = AZAExtra();
     CGSize b = self.bounds.size;
-    UIViewController *host = AZATrayOn() && b.height > extra + 20 && b.width > 200 ? AZAHost(self) : nil;
+    UIViewController *host = AZARowOn() && b.height > extra + 20 && b.width > 200 ? AZAHost(self) : nil;
     if (!host) {
-        bar.hidden = YES;
+        bar.hidden = pins.hidden = YES;
         if (!held) [(UIView *)AZAIvar(self, "chipGroup", UIView.class) setTransform:CGAffineTransformIdentity];
         static int asked = 0;
-        if (!bar && AZATrayOn() && b.height > 20 && self.window && asked < 3) {
+        if (!bar && !pins && AZARowOn() && b.height > 20 && self.window && asked < 3) {
             if (++asked > 1) gPlain = b.height;         // no bastó medirla sola: altura fija
             UIViewController *vc = AZAHost(self);
             AZALog(@"🟩 estados en Chats: fila sin espacio (%.0f), se vuelve a medir", b.height);
@@ -683,22 +688,39 @@ static BOOL AZAGap(UITableViewCell *cell, CGFloat gap) {
         }
         return;
     }
-    if (!bar) {
-        AZABootMark();
-        bar = [[AZAStoryBar alloc] initWithFrame:CGRectZero];
-        objc_setAssociatedObject(self, &kBar, bar, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [gBars addObject:bar];
-        [self addSubview:bar];
-        AZALog(@"🟩 estados en Chats: panel puesto, fila %.0fx%.0f", b.width, b.height);
-        bar.host = host;
-        [bar refresh];
-        id ctx = [(id)host userContext];
-        dispatch_async(dispatch_get_main_queue(), ^{ AZALoad(ctx); });
-    }
-    bar.host = host;
-    bar.hidden = NO;
     UIEdgeInsets in = self.safeAreaInsets;
-    bar.frame = CGRectMake(12 + in.left, 4, b.width - 24 - in.left - in.right, AZAPanelH());
+    if (AZATrayOn()) {
+        if (!bar) {
+            AZABootMark();
+            bar = [[AZAStoryBar alloc] initWithFrame:CGRectZero];
+            objc_setAssociatedObject(self, &kBar, bar, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [gBars addObject:bar];
+            [self addSubview:bar];
+            AZALog(@"🟩 estados en Chats: panel puesto, fila %.0fx%.0f", b.width, b.height);
+            bar.host = host;
+            [bar refresh];
+            id ctx = [(id)host userContext];
+            dispatch_async(dispatch_get_main_queue(), ^{ AZALoad(ctx); });
+        }
+        bar.host = host;
+        bar.hidden = NO;
+        bar.frame = CGRectMake(12 + in.left, 4, b.width - 24 - in.left - in.right, AZAPanelH());
+    } else bar.hidden = YES;
+    if (AZAPinsOn()) {
+        if (!pins) {
+            AZABootMark();
+            pins = [[AZAPinsRow alloc] initWithFrame:CGRectZero];
+            objc_setAssociatedObject(self, &kPinRow, pins, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [gPinRows addObject:pins];
+            pins.host = host;
+            [self addSubview:pins];
+            AZALog(@"📌 fila de fijos puesta, fila %.0fx%.0f", b.width, b.height);
+            dispatch_async(dispatch_get_main_queue(), ^{ [pins refresh]; });
+        }
+        pins.host = host;
+        pins.hidden = NO;
+        pins.frame = CGRectMake(in.left, 3 + (AZATrayOn() ? AZAPanelH() + 8 : 0), b.width - in.left - in.right, AZAPinsHeight());
+    } else pins.hidden = YES;
     if (held) return;
     // Plan B: los filtros quedan centrados en toda la fila; bajarlos la mitad del hueco
     UIView *chips = AZAIvar(self, "chipGroup", UIView.class);
@@ -708,7 +730,8 @@ static BOOL AZAGap(UITableViewCell *cell, CGFloat gap) {
 %end
 
 static void AZAReloadRow(void) {
-    for (AZAStoryBar *b in gBars.allObjects)
+    for (AZAPinsRow *p in gPinRows.allObjects) [p refresh];
+    for (AZAPinsRow *b in [gBars.allObjects arrayByAddingObjectsFromArray:gPinRows.allObjects])
         if (OK(b.host, reloadFiltersRowIfPresent)) { [(id)b.host reloadFiltersRowIfPresent]; return; }
     // Todavía sin panel: buscar la lista de chats
     for (UIWindow *w in UIApplication.sharedApplication.windows) {
@@ -735,7 +758,8 @@ static void AZAReloadRow(void) {
     if ([d integerForKey:kBoot] >= 2) {
         [d removeObjectForKey:kBoot];
         [d setBool:NO forKey:@"status_tray"];
-        AZALog(@"🟩 estados en Chats: WhatsApp se cerró dos veces al abrir; opción apagada");
+        [d setBool:NO forKey:@"more_pins"];
+        AZALog(@"🟩 estados en Chats: WhatsApp se cerró dos veces al abrir; opción apagada (y la fila de fijos)");
     }
     Class vc = objc_getClass("WAChatListViewController"), cell = objc_getClass("WAChatListTableViewCellChipButtons");
     BOOL ok = cell && [vc instancesRespondToSelector:@selector(indexPathForFiltersRow)]
@@ -743,6 +767,7 @@ static void AZAReloadRow(void) {
     AZALog(@"🧩 estados en Chats: %@", ok ? @"listo" : @"no compatible con esta versión");
     if (!ok) return;
     gBars = [NSHashTable weakObjectsHashTable];
+    gPinRows = [NSHashTable weakObjectsHashTable];
     gPics = [NSCache new];
     gPics.countLimit = 80;
     %init;
@@ -760,7 +785,7 @@ static void AZAReloadRow(void) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), look);
     }];
     [nc addObserverForName:kAZAPrefChanged object:nil queue:nil usingBlock:^(NSNotification *n) {
-        if ([n.object isEqual:@"status_tray"] || [n.object isEqual:@"status_tray_top"]) dispatch_async(dispatch_get_main_queue(), ^{ AZAReloadRow(); });
-        if ([n.object isEqual:@"square_avatars"]) dispatch_async(dispatch_get_main_queue(), ^{ AZAShow(); });
+        if ([n.object isEqual:@"status_tray"] || [n.object isEqual:@"status_tray_top"] || [n.object isEqual:@"more_pins"]) dispatch_async(dispatch_get_main_queue(), ^{ AZAReloadRow(); });
+        if ([n.object isEqual:@"square_avatars"]) dispatch_async(dispatch_get_main_queue(), ^{ AZAShow(); for (AZAPinsRow *p in gPinRows.allObjects) [p refresh]; });
     }];
 }
