@@ -1,6 +1,7 @@
 #import "AZAAlerts.h"
 #import "AZACards.h"
 #import "AZAChats.h"
+#import "AZAGuest.h"
 #import "AZATheme.h"
 #import "AZALog.h"
 #import <UserNotifications/UserNotifications.h>
@@ -142,6 +143,7 @@ static BOOL AZAOurs(UNNotification *n) { return [n.request.identifier hasPrefix:
 
 static void (*oShow)(id, SEL, id, UNNotification *, void (^)(UNNotificationPresentationOptions));
 static void nShow(id self, SEL _cmd, id center, UNNotification *n, void (^done)(UNNotificationPresentationOptions)) {
+    if (AZAGuestOn()) { done(UNNotificationPresentationOptionNone); return; }       // prestado: nada de otras personas
     if (!AZAOurs(n)) { oShow(self, _cmd, center, n, done); return; }
     done(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList | UNNotificationPresentationOptionSound);
 }

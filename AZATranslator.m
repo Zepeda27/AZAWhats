@@ -185,7 +185,7 @@ static NSArray<UIMenuElement *> *AZAMenuItems(UIButton *b) {
         [all insertObject:[UIAction actionWithTitle:T(@"Volver al original", @"Back to original") image:[UIImage systemImageNamed:@"arrow.uturn.backward"] identifier:nil handler:^(UIAction *a) { if (wbar) AZAUndo(wbar); }] atIndex:0];
     }
     void (^theirs)(void) = objc_getAssociatedObject(b, &kTheirs);
-    if (theirs) [all addObject:[UIAction actionWithTitle:T(@"Más opciones de WhatsApp", @"More WhatsApp options") image:[UIImage systemImageNamed:@"ellipsis.circle"] identifier:nil handler:^(UIAction *a) {
+    if (theirs) [all addObject:[UIAction actionWithTitle:T(@"Programar mensaje y más", @"Schedule message and more") image:[UIImage systemImageNamed:@"calendar.badge.clock"] identifier:nil handler:^(UIAction *a) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (wb.window) theirs(); });      // que se cierre este menú
     }]];
     return all;

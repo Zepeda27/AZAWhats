@@ -3,6 +3,7 @@
 #import <objc/message.h>
 #import "AZAAlerts.h"
 #import "AZAChats.h"
+#import "AZAGuest.h"
 #import "AZAPrefs.h"
 #import "AZAPrivacy.h"
 #import "AZATheme.h"
@@ -46,12 +47,23 @@ static NSArray *(*oActions)(id, SEL, id, id);
 static NSArray *nActions(id self, SEL _cmd, id session, id view) {
     NSArray *all = oActions(self, _cmd, session, view);
     Class act = objc_getClass("WAAction");
-    if (!AZAPrefOn(@"quiet_read") || ![all isKindOfClass:NSArray.class] || !all.count || !session || ![all.firstObject isKindOfClass:act]) return all;
+    BOOL quiet = AZAPrefOn(@"quiet_read"), guest = AZAPrefOn(@"guest_mode");
+    if (!(quiet || guest) || ![all isKindOfClass:NSArray.class] || !all.count || !session || ![all.firstObject isKindOfClass:act]) return all;
     if ([session respondsToSelector:@selector(isNewsletterChat)] && [session isNewsletterChat]) return all;
-    id mine = [act actionWithTitle:T(@"Leer sin marcar", @"Read without marking") image:[UIImage systemImageNamed:@"book"] style:0 handler:^{
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ AZAReadQuietly(session); });      // que se cierre la vista previa
-    }];
-    return mine ? [@[mine] arrayByAddingObjectsFromArray:all] : all;
+    NSMutableArray *mine = [NSMutableArray array];
+    void (^add)(NSString *, NSString *, void (^)(void)) = ^(NSString *title, NSString *icon, void (^go)(void)) {
+        id a = [act actionWithTitle:title image:[UIImage systemImageNamed:icon] style:0 handler:^{
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), go);      // que se cierre la vista previa
+        }];
+        if (a) [mine addObject:a];
+    };
+    if (quiet) add(T(@"Leer sin marcar", @"Read without marking"), @"book", ^{ AZAReadQuietly(session); });
+    if (guest) add(T(@"Prestar solo este chat", @"Lend only this chat"), @"person.badge.key", ^{
+        NSString *jid = AZAJidText(session), *other = nil;
+        for (AZAChat *c in AZAChatList()) if ([c.jid isEqual:jid] || [c.other isEqual:jid]) { jid = c.jid; other = c.other; break; }
+        AZAGuestStart(jid, other);
+    });
+    return mine.count ? [mine arrayByAddingObjectsFromArray:all] : all;
 }
 
 static void (*oShown)(UIViewController *, SEL, BOOL);

@@ -11,7 +11,6 @@ static inline NSArray<NSString *> *AZAPendingKeys(void) {
             @"self_destruct",
             @"chat_bubble", @"emergency_wipe",
             @"fake_contact",
-            @"background_mode",
     ];
 }
 static inline BOOL AZAPending(NSString *key) {

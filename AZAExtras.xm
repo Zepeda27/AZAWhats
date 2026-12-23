@@ -3,6 +3,7 @@
 #import "AZAPrefs.h"
 #import "AZAPrivacy.h"
 #import "AZATheme.h"
+#import "AZAGuest.h"
 #import "AZALog.h"
 #import "AZAStorage.h"
 
@@ -46,6 +47,7 @@ static UIWindowScene *AZAActiveScene(void) {
 }
 
 static void AZAAttemptCall(id self, SEL _cmd, id params, id failure, id completion) {
+    if (AZAGuestOn()) { if (completion) ((AZACallDone)completion)(NO); return; }      // prestado: no se llama
     BOOL ask = AZAPrefOn(@"confirm_call");
     // Pasar una llamada en curso de un aparato a otro no es una llamada nueva
     if (ask && [params respondsToSelector:@selector(oneOnOneCallTransferEntryPoint)]

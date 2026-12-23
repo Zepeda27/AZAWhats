@@ -22,7 +22,11 @@
 #import "AZAIntruder.h"
 #import "AZACapsule.h"
 #import "AZAWaiting.h"
+#import "AZAAlerts.h"
 #import "AZAPlaces.h"
+#import "AZAGuest.h"
+#import "AZAWords.h"
+#import "AZAAwake.h"
 #import <objc/message.h>
 
 // Tipos de fila
@@ -171,6 +175,10 @@ static AZARow *B(NSString *title, NSString *key) {
     AZARow *r = [AZARow new]; r.type = AZARowButton; r.title = title; r.key = key; return r;
 }
 static AZARow *BS(NSString *title, NSString *sub, NSString *key) { AZARow *r = B(title, key); r.subtitle = sub; return r; }
+static NSInteger AZAUndoSecs(void) {
+    NSInteger n = [NSUserDefaults.standardUserDefaults integerForKey:@"aza_undo_secs"];
+    return n ?: 5;
+}
 static AZASection *S(NSString *header, NSString *icon, NSArray *rows) {
     AZASection *s = [AZASection new]; s.header = header; s.icon = icon;
     // Primero lo que ya funciona; lo pendiente, al final
@@ -201,7 +209,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"chat_notes": @"note.text", @"notes_list": @"list.bullet.rectangle",
             @"quick_replies": @"bolt", @"quick_list": @"text.badge.plus",
             @"auto_reply": @"bubble.left.and.bubble.right",
-            @"translator": @"globe", @"time_capsule": @"hourglass",
+            @"translator": @"globe", @"auto_translate": @"character.bubble", @"undo_send": @"arrow.uturn.backward.circle", @"undo_secs": @"timer", @"keywords": @"bell.and.waveform", @"keyword_list": @"text.magnifyingglass", @"time_capsule": @"hourglass",
             @"unlimited_forward": @"arrow.up.right", @"chat_stats": @"chart.bar",
             @"waiting": @"bubble.left.and.exclamationmark.bubble.right", @"self_destruct": @"timer",
             // Multimedia
@@ -211,7 +219,7 @@ static NSString *AZAIconFor(NSString *key) {
             // Seguridad
             @"faceid": @"faceid", @"blur_on_exit": @"eye.slash.circle",
             @"block_screenshots": @"rectangle.slash", @"antidetect": @"shield.lefthalf.filled",
-            @"panic_gesture": @"exclamationmark.shield", @"intruder_photo": @"camera.viewfinder", @"intruder_list": @"person.crop.rectangle", @"bad_links": @"exclamationmark.shield", @"quiet_read": @"book",
+            @"panic_gesture": @"exclamationmark.shield", @"intruder_photo": @"camera.viewfinder", @"intruder_list": @"person.crop.rectangle", @"bad_links": @"exclamationmark.shield", @"quiet_read": @"book", @"guest_mode": @"person.badge.key", @"guest_now": @"hand.point.up.left",
             @"emergency_wipe": @"trash.circle", @"hide_notif_content": @"bell.slash",
             // Apariencia
             @"fonts": @"textformat", @"text_size": @"textformat.size",
@@ -276,12 +284,17 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Confirmar antes de llamar", @"Confirm before calling"), nil, @"confirm_call", NO),
             T(L(@"Confirmar nota de voz", @"Confirm voice note"), L(@"Al soltar el micrófono puedes oírla, borrarla o enviarla", @"When you release the mic you can play, delete or send it"), @"confirm_voice", NO),
             T(L(@"Confirmar sticker", @"Confirm sticker"), L(@"Pregunta antes de enviarlo", @"Asks before sending it"), @"confirm_sticker", NO),
+            T(L(@"Deshacer envío", @"Undo send"), L(@"Unos segundos para arrepentirte antes de que salga", @"A few seconds to change your mind before it goes out"), @"undo_send", NO),
+            BS(L(@"Segundos para deshacer", @"Seconds to undo"), [NSString stringWithFormat:L(@"Ahora: %ld", @"Now: %ld"), (long)AZAUndoSecs()], @"undo_secs"),
+            T(L(@"Palabras clave", @"Keywords"), L(@"Te aviso si las dicen en un grupo silenciado", @"Alerts you if they're said in a muted group"), @"keywords", NO),
+            BS(L(@"Elegir las palabras", @"Choose the words"), AZAWordList().count ? [AZAWordList() componentsJoinedByString:@", "] : nil, @"keyword_list"),
             T(L(@"Pendientes en chat", @"Chat to-dos"), L(@"Deja presionado el nombre del contacto para anotar", @"Long-press the contact name to add a note"), @"chat_notes", NO),
             B(L(@"Mis pendientes", @"My to-dos"), @"notes_list"),
             T(L(@"Respuestas rápidas", @"Quick replies"), L(@"Escribe /palabra y un espacio", @"Type /word and a space"), @"quick_replies", NO),
             B(L(@"Editar respuestas rápidas", @"Edit quick replies"), @"quick_list"),
             T(L(@"Respuestas automáticas", @"Auto replies"), nil, @"auto_reply", NO),
             T(L(@"Traducir al enviar", @"Translate before sending"), L(@"Mantén presionado el botón de enviar y elige el idioma", @"Hold the send button and pick a language"), @"translator", NO),
+            T(L(@"Traducir lo que te llega", @"Translate what you receive"), L(@"Solo, en los chats que elijas, o a mano manteniendo el mensaje", @"By itself in the chats you pick, or by holding a message"), @"auto_translate", NO),
             T(L(@"Ampliar límite de reenvío", @"Raise forward limit"), L(@"Hasta 20 chats a la vez", @"Up to 20 chats at once"), @"unlimited_forward", NO),
             BS(L(@"Estadísticas del chat", @"Chat statistics"), L(@"Cuántos mensajes, de quién y a qué horas", @"How many messages, from whom and when"), @"chat_stats"),
             T(L(@"Autodestruir sin aviso", @"Self-destruct, no notice"), nil, @"self_destruct", NO),
@@ -300,6 +313,8 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Bloquear capturas", @"Block screenshots"), L(@"WhatsApp no sale en capturas ni grabaciones", @"WhatsApp won't show in screenshots or recordings"), @"block_screenshots", NO),
             T(L(@"Protección anti-detección", @"Anti-detection"), nil, @"antidetect", YES),
             T(L(@"Modo pánico por gesto", @"Panic gesture"), L(@"Agita el iPhone y WhatsApp se cierra", @"Shake the iPhone and WhatsApp closes"), @"panic_gesture", YES),
+            T(L(@"Modo invitado", @"Guest mode"), L(@"Mantén presionado un chat en la lista y préstalo: solo se abre ese", @"Hold a chat in the list and lend it: only that one opens"), @"guest_mode", NO),
+            B(L(@"Prestar un chat ahora", @"Lend a chat now"), @"guest_now"),
             T(L(@"Enlaces peligrosos", @"Dangerous links"), L(@"Aviso rojo en el mensaje, y te pregunta antes de abrirlos", @"Red warning on the message, and asks before opening them"), @"bad_links", NO),
             T(L(@"Foto a quien falle el acceso", @"Photo on failed unlock"), L(@"Con la cámara de enfrente; te aviso al entrar", @"With the front camera; I'll tell you when you get in"), @"intruder_photo", NO),
             B(L(@"Intentos de entrar", @"Unlock attempts"), @"intruder_list"),
@@ -336,7 +351,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Limpieza automática", @"Auto clean"), nil, @"auto_clean", YES),
         ]),
         S(L(@"Avanzado", @"Advanced"), @"gearshape", @[
-            T(L(@"Modo en segundo plano", @"Background mode"), nil, @"background_mode", NO),
+            T(L(@"Revisar con WhatsApp cerrado", @"Check while WhatsApp is closed"), AZAAwakeText() ?: L(@"iOS lo despierta a ratos para ver si hay mensajes", @"iOS wakes it up now and then to look for messages"), @"background_mode", NO),
             T(L(@"Abrir links en WhatsApp", @"Open links in WhatsApp"), L(@"Sin saltar a Safari", @"Without jumping to Safari"), @"open_links", YES),
             T(L(@"Guardar estados borrados", @"Keep deleted status"), L(@"Siguen visibles hasta que vencen", @"Stay visible until they expire"), @"save_deleted_status", NO),
             B(L(@"Escribir a número sin guardar", @"Message unsaved number"), @"write_unsaved"),
@@ -524,6 +539,30 @@ static NSDate *gDeclinedAt = nil;
         }
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self buildModel]; [self.tableView reloadData]; });
     }
+    if (sw.on && [row.key isEqualToString:@"keywords"]) {
+        AZAAskAlerts(^(BOOL ok) {
+            if (!ok) [self alert:[AZATheme t:@"Faltan las notificaciones" en:@"Notifications are off"] message:[AZATheme t:@"Dale permiso a WhatsApp en Ajustes para que pueda avisarte." en:@"Allow them for WhatsApp in Settings so it can alert you."]];
+            else if (!AZAWordList().count) [self keyword_list];
+        });
+    }
+    if ([row.key isEqualToString:@"auto_translate"]) {
+        [self alert:sw.on ? [AZATheme t:@"Cierra y vuelve a abrir WhatsApp" en:@"Close and reopen WhatsApp"] : nil
+            message:sw.on ? [AZATheme t:@"Después, en el chat que quieras: toca el nombre arriba › Traducir mensajes, elige el idioma y préndelo. Desde ahí se traduce solo lo que llegue.\n\nPara un solo mensaje: mantenlo presionado › Traducir.\n\nLo automático necesita iOS 26."
+                                             en:@"Then, in the chat you want: tap the name at the top › Translate messages, pick the language and turn it on. From there, what arrives is translated by itself.\n\nFor a single message: hold it › Translate.\n\nThe automatic part needs iOS 26."]
+                          : [AZATheme t:@"Se apaga al cerrar y volver a abrir WhatsApp." en:@"It turns off when you close and reopen WhatsApp."]];
+    }
+    if (sw.on && [row.key isEqualToString:@"guest_mode"]) {
+        [self alert:[AZATheme t:@"Cómo se usa" en:@"How it works"]
+            message:[AZATheme t:@"En la lista, mantén presionado un chat › Prestar solo este chat. Se puede leer, escribir y ver sus fotos; nada más. Para salir pide tu Face ID.\n\nSi tampoco quieres que salgan de WhatsApp a otra app, usa además Acceso Guiado (Ajustes › Accesibilidad)."
+                             en:@"In the list, hold a chat › Lend only this chat. They can read, write and see its photos; nothing else. Leaving asks for your Face ID.\n\nIf you also don't want them to leave WhatsApp for another app, use Guided Access too (Settings › Accessibility)."]];
+    }
+    if (sw.on && [row.key isEqualToString:@"background_mode"]) {
+        BOOL can = UIApplication.sharedApplication.backgroundRefreshStatus == UIBackgroundRefreshStatusAvailable;
+        [self alert:can ? [AZATheme t:@"iOS decide cuándo" en:@"iOS decides when"] : [AZATheme t:@"Falta un permiso" en:@"A permission is missing"]
+            message:can ? [AZATheme t:@"Sal de WhatsApp normal, sin cerrarlo deslizando hacia arriba: si lo cierras así, iOS ya no lo despierta. Aquí mismo verás cuántas veces lo despertó."
+                                           en:@"Leave WhatsApp normally, without swiping it away: if you do, iOS won't wake it up. You'll see here how many times it did."]
+                        : [AZATheme t:@"Préndelo en Ajustes del iPhone › General › Actualización en segundo plano, y ahí también en WhatsApp." en:@"Turn it on in iPhone Settings › General › Background App Refresh, and for WhatsApp there too."]];
+    }
     if (sw.on && [row.key isEqualToString:@"intruder_photo"]) {
         AZAIntruderAsk(^(BOOL ok) {
             if (!ok) {
@@ -610,6 +649,20 @@ static NSDate *gDeclinedAt = nil;
 }
 - (void)waiting      { [self azaPush:[AZAWaitingController new]]; }
 - (void)time_capsule { [self azaPush:[AZACapsulesController new]]; }
+- (void)keyword_list { [self azaPush:[AZAWordsController new]]; }
+- (void)undo_secs {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[AZATheme t:@"¿Cuánto tiempo para arrepentirte?" en:@"How long to change your mind?"] message:nil preferredStyle:UIAlertControllerStyleAlert];
+    for (NSNumber *n in @[@3, @5, @10])
+        [a addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:[AZATheme t:@"%@ segundos" en:@"%@ seconds"], n] style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+            [[NSUserDefaults standardUserDefaults] setObject:n forKey:@"aza_undo_secs"];
+            [self buildModel]; [self.tableView reloadData];
+        }]];
+    [a addAction:[UIAlertAction actionWithTitle:[AZATheme t:@"Cancelar" en:@"Cancel"] style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+- (void)guest_now {
+    [AZAChatPicker from:self title:[AZATheme t:@"¿Qué chat vas a prestar?" en:@"Which chat will you lend?"] groups:YES pick:^(AZAChat *c) { AZAGuestStart(c.jid, c.other); }];
+}
 - (void)intruder_list { [self azaPush:AZAIntruderGallery()]; }
 - (void)fake_place   { [self azaPush:AZAFakePlaceScreen()]; }
 - (void)route_edit   { [self azaPush:[AZARouteController new]]; }
