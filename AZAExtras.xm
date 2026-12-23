@@ -3,6 +3,7 @@
 #import "AZAPrefs.h"
 #import "AZATheme.h"
 #import "AZALog.h"
+#import "AZAStorage.h"
 
 // =====================================================================
 // AZAWhats — Audios sin micrófono azul · Confirmar llamada · Limpieza
@@ -86,31 +87,6 @@ static void AZAAttemptCall(id self, SEL _cmd, id params, id failure, id completi
 }
 
 // ---------------------------------------------------------------------
-// Limpieza automática (auto_clean): una vez al día borra los temporales
-// que llevan más de 3 días sin tocarse. No toca chats ni archivos guardados.
-// ---------------------------------------------------------------------
-static void AZAAutoClean(void) {
-    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-    if (![d boolForKey:@"auto_clean"]) return;
-    NSDate *last = [d objectForKey:@"aza_last_clean"];
-    if ([last isKindOfClass:NSDate.class] && fabs(last.timeIntervalSinceNow) < 24 * 3600) return;
-    [d setObject:[NSDate date] forKey:@"aza_last_clean"];
-
-    NSFileManager *fm = [NSFileManager new];
-    NSURL *tmp = [NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES];
-    NSArray *keys = @[NSURLIsRegularFileKey, NSURLContentModificationDateKey, NSURLFileSizeKey];
-    NSDirectoryEnumerator *en = [fm enumeratorAtURL:tmp includingPropertiesForKeys:keys options:0 errorHandler:nil];
-    unsigned long long bytes = 0; int count = 0;
-    for (NSURL *u in en) {
-        NSDictionary *v = [u resourceValuesForKeys:keys error:nil];
-        NSDate *mod = v[NSURLContentModificationDateKey];
-        if (![v[NSURLIsRegularFileKey] boolValue] || !mod || -mod.timeIntervalSinceNow < 3 * 24 * 3600) continue;
-        if ([fm removeItemAtURL:u error:nil]) { count++; bytes += [v[NSURLFileSizeKey] unsignedLongLongValue]; }
-    }
-    AZALog(@"🧹 limpieza automática: %d archivos, %.1f MB", count, bytes / 1048576.0);
-}
-
-// ---------------------------------------------------------------------
 static BOOL AZASwap(const char *cls, NSString *sel, IMP repl, void **orig) {
     if (*orig) return YES;
     Class c = objc_getClass(cls);
@@ -135,6 +111,6 @@ static BOOL AZAExtrasInstall(void) {
         usingBlock:^(NSNotification *n) {
             if (!ready) AZAExtrasInstall();
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(15 * NSEC_PER_SEC)),
-                           dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ AZAAutoClean(); });
+                           dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ AZAStorageAutoClean(); });
         }];
 }

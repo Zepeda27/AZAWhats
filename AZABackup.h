@@ -9,7 +9,7 @@ extern NSString *const kAZABackupChanged;     // cambió el estado o el avance
 @property (nonatomic, readonly) NSString *status;        // texto para la pantalla
 @property (nonatomic, readonly) NSDate *last;            // último respaldo completo
 @property (nonatomic) NSInteger every;                   // 0 nunca, 1 diario, 7 semanal, 30 mensual
-@property (nonatomic) BOOL wifiOnly, media;
+@property (nonatomic) BOOL wifiOnly, media, calls;
 - (void)start:(BOOL)manual;
 - (void)stop;
 - (void)exportChats:(void (^)(NSURL *zip, NSString *error))done;   // para guardarlo a mano en otra app

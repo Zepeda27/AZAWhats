@@ -110,6 +110,18 @@ static void AZASquareAll(UITableViewCell *cell) {
     AZASetFlash(avatar, unseen);
 }
 
+// Una sola foto (la pestaña Llamadas la usa desde AZAOnline.xm)
+extern "C" void AZASquarePhoto(UIView *photo) {
+    if (!AZASquareOn()) return;
+    AZAApplySquare(photo);
+    NSMutableArray<UIView *> *stack = [photo.subviews mutableCopy];
+    while (stack.count) {
+        UIView *x = stack.lastObject; [stack removeLastObject];
+        if (AZAIsAvatarCircle(x)) AZAApplySquare(x);
+        [stack addObjectsFromArray:x.subviews];
+    }
+}
+
 %hook WAChatSessionCell
 - (void)layoutSubviews { %orig; AZASquareAll(self); }
 - (void)layOutSubgroupStatusRingBadgeForPhotoFrame:(CGRect)frame isRightToLeft:(BOOL)rtl { %orig; AZASquareAll(self); }

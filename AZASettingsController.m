@@ -10,6 +10,7 @@
 #import "AZANotes.h"
 #import "AZAVault.h"
 #import "AZACallRec.h"
+#import "AZAStorage.h"
 #import "AZABackup.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -206,7 +207,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"themes": @"paintpalette", @"theme_per_chat": @"paintbrush",
             @"sounds": @"speaker.wave.2", @"app_icon": @"app.badge",
             @"nav_bar": @"squares.below.rectangle", @"toggleLanguage": @"character.bubble",
-            @"block_ads": @"nosign", @"square_avatars": @"person.crop.square",
+            @"block_ads": @"nosign", @"square_avatars": @"person.crop.square", @"aw_tab": @"dock.rectangle",
             // Ubicación
             @"fake_location": @"mappin.and.ellipse", @"fake_route": @"location.north.line",
             @"saved_locations": @"bookmark", @"location_history": @"clock.arrow.circlepath",
@@ -216,7 +217,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"backup_export": @"arrow.up.doc", @"backup_import": @"arrow.down.doc",
             @"cloud_backup": @"icloud.and.arrow.up",
             // Almacenamiento
-            @"clearCacheTapped": @"trash", @"auto_clean": @"sparkles",
+            @"auto_clean": @"sparkles",
             // Avanzado
             @"background_mode": @"bolt.horizontal", @"open_links": @"link",
             @"auto_update": @"arrow.triangle.2.circlepath", @"aza_news": @"megaphone",
@@ -249,7 +250,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Descargar estados", @"Download status"), L(@"Con la flecha que sale al ver un estado", @"With the arrow shown while viewing a status"), @"status_download", NO),
             T(L(@"Guardar estados vencidos", @"Keep expired status"), L(@"Guarda solo cada estado que ves", @"Automatically keeps each status you view"), @"status_keep", NO),
             B(L(@"Estados guardados", @"Saved status"), @"status_saved"),
-            T(L(@"Aro de vidrio", @"Glass ring"), L(@"En las fotos de tus chats", @"On your chat photos"), @"status_ring", NO),
+            T(L(@"Aro de vidrio", @"Glass ring"), L(@"En las fotos de Chats y Llamadas", @"On photos in Chats and Calls"), @"status_ring", NO),
             T(L(@"Novedades en cuadrícula", @"Status grid"), L(@"Tarjetas de tres en tres, hacia abajo", @"Cards in rows of three"), @"status_grid", NO),
             T(L(@"Estados arriba en Chats", @"Status above Chats"), L(@"Tarjetas debajo del buscador", @"Cards below the search bar"), @"status_tray", NO),
             T(L(@"Ponerlos arriba del buscador", @"Put them above the search bar"), L(@"Cuadritos pequeños, junto al título", @"Small cards, next to the title"), @"status_tray_top", NO),
@@ -296,7 +297,8 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Ocultar contenido en notificaciones", @"Hide notification content"), L(@"Se ve quién escribe, no el mensaje", @"Shows who, not the message"), @"hide_notif_content", NO),
         ]),
         S(L(@"Apariencia", @"Appearance"), @"paintpalette", @[
-            T(L(@"Avatares cuadrados", @"Square avatars"), nil, @"square_avatars", YES),
+            T(L(@"Avatares cuadrados", @"Square avatars"), L(@"En Chats y en Llamadas", @"In Chats and Calls"), @"square_avatars", YES),
+            T(L(@"AW en la barra de abajo", @"AW in the bottom bar"), L(@"Abre este menú y quita el botón flotante", @"Opens this menu and removes the floating button"), @"aw_tab", NO),
             B(L(@"Fuentes", @"Fonts"), @"fonts"),
             B(L(@"Tamaño de letra", @"Text size"), @"text_size"),
             B(L(@"Temas y colores", @"Themes & colors"), @"themes"),
@@ -323,8 +325,8 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Importar ajustes de AZAWhats", @"Import AZAWhats settings"), @"backup_import"),
         ]),
         S(L(@"Almacenamiento", @"Storage"), @"internaldrive", @[
-            B(L(@"Borrar caché", @"Clear cache"), @"clearCacheTapped"),
-            T(L(@"Limpieza automática", @"Auto clean"), L(@"Borra temporales de más de 3 días", @"Deletes temp files older than 3 days"), @"auto_clean", YES),
+            // Tiene pantalla propia (AZAStorageController); aquí solo queda la llave para exportar los ajustes
+            T(L(@"Limpieza automática", @"Auto clean"), nil, @"auto_clean", YES),
         ]),
         S(L(@"Avanzado", @"Advanced"), @"gearshape", @[
             T(L(@"Modo en segundo plano", @"Background mode"), nil, @"background_mode", NO),
@@ -484,6 +486,7 @@ static NSDate *gDeclinedAt = nil;
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [t deselectRowAtIndexPath:ip animated:YES];
     if ([self isRoot]) {
+        if ([self categoryAt:ip] == 9) { [self azaPush:[AZAStorageController new]]; return; }     // Almacenamiento
         AZASettingsController *vc = [AZASettingsController new];
         vc.categoryIndex = [self categoryAt:ip];
         [self azaPush:vc];
@@ -541,15 +544,6 @@ static NSDate *gDeclinedAt = nil;
     [self buildModel];
     [self refreshTitle];
     [self.tableView reloadData];
-}
-
-- (void)clearCacheTapped {
-    NSString *tmp = NSTemporaryDirectory();
-    NSFileManager *fm = NSFileManager.defaultManager;
-    for (NSString *f in [fm contentsOfDirectoryAtPath:tmp error:nil]) {
-        [fm removeItemAtPath:[tmp stringByAppendingPathComponent:f] error:nil];
-    }
-    [self alert:[AZATheme t:@"Caché borrada" en:@"Cache cleared"] message:nil];
 }
 
 - (void)azaPush:(UIViewController *)vc {

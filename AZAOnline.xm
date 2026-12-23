@@ -205,14 +205,13 @@ static UIImage *AZAGlassImage(CGFloat w, BOOL sq) {
     [cache setObject:img forKey:key];
     return img;
 }
-static void AZAGlass(WAChatSessionCell *cell) {
-    UIImageView *g = objc_getAssociatedObject(cell, &kGlass);
-    UIView *photo = AZAPrefOn(@"status_ring") ? AZAPhoto(cell) : nil;
+static void AZAGlassOn(id owner, UIView *photo) {                // photo nil = quitar el aro
+    UIImageView *g = objc_getAssociatedObject(owner, &kGlass);
     if (!photo) { [g removeFromSuperview]; return; }
     if (!g) {
         g = [UIImageView new];
         g.layer.zPosition = 9;                              // debajo del marco verde de "en línea"
-        objc_setAssociatedObject(cell, &kGlass, g, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(owner, &kGlass, g, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (g.superview != photo) [photo addSubview:g];
     if (!CGRectEqualToRect(g.frame, photo.bounds)) g.frame = photo.bounds;
@@ -220,8 +219,28 @@ static void AZAGlass(WAChatSessionCell *cell) {
     if (g.image != img) g.image = img;
 }
 
+// ---- Pestaña Llamadas: mismas fotos cuadradas y mismo aro ----
+extern "C" void AZASquarePhoto(UIView *photo);
+static NSHashTable *gCallPhotos;
+static BOOL AZAInCalls(UIView *v) {
+    static Class calls, chat;
+    if (!calls) { calls = objc_getClass("WACallHistoryViewController"); chat = objc_getClass("WAChatSessionCell"); }
+    for (UIResponder *r = v.nextResponder; r && calls; r = r.nextResponder) {
+        if ([r isKindOfClass:calls]) return YES;
+        if ([r isKindOfClass:chat] || [r isKindOfClass:UIWindow.class]) return NO;
+    }
+    return NO;
+}
+static void AZACallPhoto(UIView *photo) {
+    CGFloat w = photo.bounds.size.width;
+    if (w < 24 || w > 110 || fabs(w - photo.bounds.size.height) > 6 || !AZAInCalls(photo)) return;
+    [gCallPhotos addObject:photo];
+    AZASquarePhoto(photo);
+    AZAGlassOn(photo, AZAPrefOn(@"status_ring") ? photo : nil);
+}
+
 static void AZAPaint(WAChatSessionCell *cell) {
-    AZAGlass(cell);
+    AZAGlassOn(cell, AZAPrefOn(@"status_ring") ? AZAPhoto(cell) : nil);
     AZARing *ring = objc_getAssociatedObject(cell, &kRing);
     id who = AZAOnlineOn() ? AZAPerson(cell) : nil;
     BOOL online = who && [AZAPresence(cell) isUserOnline:who];
@@ -308,8 +327,14 @@ static void AZAChanged(id self, SEL _cmd, id conn, NSUInteger presence, id jid) 
 - (void)setChatSession:(id)s { %orig; AZAPaint(self); }
 %end
 
+%hook WDSProfilePhotoView
+- (void)layoutSubviews { %orig; AZACallPhoto((UIView *)self); }
+- (void)didMoveToWindow { %orig; if (((UIView *)self).window) AZACallPhoto((UIView *)self); }
+%end
+
 %ctor {
     gCells = [NSHashTable weakObjectsHashTable];
+    gCallPhotos = [NSHashTable weakObjectsHashTable];
     %init;
     BOOL (^install)(void) = ^BOOL{
         if (gChanged) return YES;
@@ -345,6 +370,6 @@ static void AZAChanged(id self, SEL _cmd, id conn, NSUInteger presence, id jid) 
                 });
             });
         if ([@[@"online_ring", @"square_avatars", @"status_ring"] containsObject:n.object ?: @""])
-            dispatch_async(dispatch_get_main_queue(), ^{ for (WAChatSessionCell *c in gCells.allObjects) AZAPaint(c); AZAAskSoon(); });
+            dispatch_async(dispatch_get_main_queue(), ^{ for (WAChatSessionCell *c in gCells.allObjects) AZAPaint(c); for (UIView *p in gCallPhotos.allObjects) AZACallPhoto(p); AZAAskSoon(); });
     }];
 }

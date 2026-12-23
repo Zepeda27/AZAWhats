@@ -25,7 +25,7 @@ static UIViewController *AZATopViewController(void) {
     return vc;
 }
 
-static void AZAOpenSettings(void) {
+void AZAOpenSettings(void) {          // también la usa AZATabAW.xm
     AZASettingsController *s = [AZASettingsController new];
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:s];
     s.navigationItem.leftBarButtonItem =
@@ -33,6 +33,16 @@ static void AZAOpenSettings(void) {
             target:nav action:@selector(dismissAZA)];
     nav.modalPresentationStyle = UIModalPresentationFormSheet;
     [AZATopViewController() presentViewController:nav animated:YES completion:nil];
+}
+
+// El botón flotante sobra cuando "AW" está en la barra de abajo (AZATabAW.xm)
+static BOOL gFloatHidden = NO;
+void AZAFloatHidden(BOOL hide) {
+    if (gFloatHidden == hide) return;
+    gFloatHidden = hide;
+    for (UIScene *s in UIApplication.sharedApplication.connectedScenes)
+        if ([s isKindOfClass:UIWindowScene.class])
+            for (UIWindow *w in ((UIWindowScene *)s).windows) [w viewWithTag:(kAZATag + 1)].hidden = hide;
 }
 
 @interface UINavigationController (AZA)
@@ -102,6 +112,7 @@ static BOOL AZAHasSettingsLabel(UIView *v) {
     CGPoint p = spot ? CGPointFromString(spot) : CGPointZero;
     if (p.x > 0 && p.y > 0) b.center = CGPointMake(MIN(p.x, self.bounds.size.width - 25), MIN(p.y, self.bounds.size.height - 60));
     [b addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(azaDrag:)]];
+    b.hidden = gFloatHidden;
     [self addSubview:b];
 }
 %new

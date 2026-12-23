@@ -299,7 +299,7 @@ static int AZAWhereMedia(const char *name, uint64_t size, char *out, int cap, vo
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSError *e = nil; NSArray *all = [c list:&e]; NSMutableArray *parts = [NSMutableArray array];
         for (NSDictionary *f in all) if ([f[@"name"] hasPrefix:@"Multimedia "]) [parts addObject:f];
-        if (!all || !parts.count) { [self end:all ? T(@"No hay fotos ni videos en esa nube.", @"There are no photos or videos in that cloud.") : e.localizedDescription]; return; }
+        if (!all || !parts.count) { [self end:all ? T(@"No hay fotos, videos ni llamadas en esa nube.", @"There are no photos, videos or calls in that cloud.") : e.localizedDescription]; return; }
         [parts sortUsingDescriptors:@[[NSSortDescriptor sortDescriptorWithKey:@"name" ascending:YES]]];
         NSDictionary *roots = [AZABackup mediaRoots]; int total = 0; NSUInteger i = 0; NSString *why = nil;
         for (NSDictionary *f in parts) @autoreleasepool {

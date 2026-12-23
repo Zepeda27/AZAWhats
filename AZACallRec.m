@@ -394,6 +394,12 @@ static void AZACallStart(id manager) {
     AZALog(@"📼 llamada conectada: primero el pitido");
 }
 
+static NSDateFormatter *AZAStamp(void) {
+    NSDateFormatter *f = [NSDateFormatter new];
+    f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    f.dateFormat = @"yyyy-MM-dd HH-mm-ss";
+    return f;
+}
 static void AZACallStop(void) {
     if (!gWatch) return;
     [gWatch invalidate]; gWatch = nil;
@@ -408,11 +414,8 @@ static void AZACallStop(void) {
         AZATake(&gM, NULL, AZAReady(&gM)); AZATake(&gS, NULL, AZAReady(&gS));
         if (gFile) {
             ExtAudioFileDispose(gFile); gFile = NULL;                 // aquí se cierra el .m4a
-            NSDateFormatter *f = [NSDateFormatter new];
-            f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
-            f.dateFormat = @"yyyy-MM-dd HH-mm-ss";
             NSString *to = [[AZAVault folder:kCalls] stringByAppendingPathComponent:
-                [NSString stringWithFormat:@"%@ · %@.%@", who, [f stringFromDate:NSDate.date], gTemp.pathExtension]];
+                [NSString stringWithFormat:@"%@ · %@.%@", who, [AZAStamp() stringFromDate:NSDate.date], gTemp.pathExtension]];
             NSError *e = nil;
             if (gSeconds >= 1) [NSFileManager.defaultManager moveItemAtPath:gTemp toPath:to error:&e];
             else [NSFileManager.defaultManager removeItemAtPath:gTemp error:nil];
@@ -498,7 +501,8 @@ __attribute__((constructor)) static void AZACallInit(void) {
         AZACallItem *i = [AZACallItem new];
         i.path = [dir stringByAppendingPathComponent:f];
         i.who = [f.stringByDeletingPathExtension componentsSeparatedByString:@" · "].firstObject;
-        i.date = [[NSFileManager.defaultManager attributesOfItemAtPath:i.path error:nil] fileModificationDate] ?: NSDate.distantPast;
+        i.date = [AZAStamp() dateFromString:[f.stringByDeletingPathExtension componentsSeparatedByString:@" · "].lastObject]
+              ?: [[NSFileManager.defaultManager attributesOfItemAtPath:i.path error:nil] fileModificationDate] ?: NSDate.distantPast;
         [_items addObject:i];
     }
     [_items sortUsingComparator:^NSComparisonResult(AZACallItem *a, AZACallItem *b) { return [b.date compare:a.date]; }];
