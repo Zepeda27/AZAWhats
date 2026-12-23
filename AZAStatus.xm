@@ -3,12 +3,14 @@
 #import <AVFoundation/AVFoundation.h>
 #import <objc/runtime.h>
 #import "AZALog.h"
+#import "AZATheme.h"
+#import "AZAVault.h"
 #import "AZAVersion.h"
 
 // =====================================================================
 // AZAWhats — Descarga de estados
 // Botón "Guardar" en el visor de estados. Al tocarlo guarda el medio
-// (foto o video) en el Carrete. Controlado por la llave "status_download".
+// (foto o video) en "Estados guardados" (AZAVault). Llave "status_download".
 //
 // Para encontrar el medio NO adivinamos nombres internos: probamos 3 vías
 //   1) escanear el objeto del estado buscando el archivo real en disco
@@ -154,6 +156,7 @@ static UIImage *AZAForegroundImage(UIView *root) {
 }
 
 @interface WAStatusViewerViewController : UIViewController
+- (NSString *)azaKeepShown:(BOOL)automatic;
 - (void)azaSaveCurrentStatus;
 - (void)azaAutoKeep;
 @end
@@ -183,104 +186,50 @@ static UIImage *AZAForegroundImage(UIView *root) {
     [self.view addSubview:b];
 }
 
+// El archivo o la imagen del estado que se está viendo -> carpeta "Estados guardados".
+// Devuelve la ruta guardada; nil si no se encontró nada.
 %new
-- (void)azaSaveCurrentStatus {
-    NSFileManager *fm = [NSFileManager defaultManager];
-
-    // (1) Archivo real del estado (mejor calidad: original)
+- (NSString *)azaKeepShown:(BOOL)automatic {
     id item = nil;
     @try { item = [self valueForKey:@"currentStatusItem"]; } @catch (__unused NSException *e) {}
     if (!item) { @try { item = [self valueForKey:@"displayedStatus"]; } @catch (__unused NSException *e) {} }
+
+    // (1) Archivo real del estado (mejor calidad: original)
     if (item) {
         int budget = 600;
         NSString *path = AZAScan(item, 4, [NSMutableSet set], &budget);
-        if (path) {
-            NSString *ext = path.pathExtension.lowercaseString;
-            BOOL vid = [ext isEqualToString:@"mp4"] || [ext isEqualToString:@"mov"] || [ext isEqualToString:@"m4v"];
-            if (vid && UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(path)) {
-                UISaveVideoAtPathToSavedPhotosAlbum(path, nil, nil, NULL);
-                AZAToast(self.view, @"Video guardado en el Carrete ✓");
-                return;
-            } else {
-                UIImage *img = [UIImage imageWithContentsOfFile:path];
-                if (img) {
-                    UIImageWriteToSavedPhotosAlbum(img, nil, nil, NULL);
-                    AZAToast(self.view, @"Foto guardada en el Carrete ✓");
-                    return;
-                }
-            }
-        }
+        NSString *kept = path ? [AZAVault keepStatusFile:path] : nil;
+        if (kept) return kept;
     }
-
     // (2) Video que está reproduciendo
-    AVPlayer *player = AZAPlayerInLayer(self.view.layer);
-    if (player && player.currentItem) {
-        AVAsset *asset = player.currentItem.asset;
-        if ([asset isKindOfClass:[AVURLAsset class]]) {
-            NSURL *u = ((AVURLAsset *)asset).URL;
-            if (u.isFileURL && [fm fileExistsAtPath:u.path] &&
-                UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(u.path)) {
-                UISaveVideoAtPathToSavedPhotosAlbum(u.path, nil, nil, NULL);
-                AZAToast(self.view, @"Video guardado en el Carrete ✓");
-                return;
-            }
-        }
+    AVAsset *asset = AZAPlayerInLayer(self.view.layer).currentItem.asset;
+    if ([asset isKindOfClass:[AVURLAsset class]]) {
+        NSURL *u = ((AVURLAsset *)asset).URL;
+        NSString *kept = u.isFileURL && AZAIsMediaPath(u.path) ? [AZAVault keepStatusFile:u.path] : nil;
+        if (kept) return kept;
     }
-
     // (3) Imagen que se está mostrando (foto de primer plano)
+    static char kShown;
+    if (automatic && item && objc_getAssociatedObject(item, &kShown)) return nil;   // la misma foto, otra vez en pantalla
     UIImage *fg = AZAForegroundImage(self.view);
-    if (fg) {
-        UIImageWriteToSavedPhotosAlbum(fg, nil, nil, NULL);
-        AZAToast(self.view, @"Foto guardada en el Carrete ✓");
-        return;
-    }
+    NSString *kept = fg ? [AZAVault keepStatusImage:fg] : nil;
+    if (kept && item) objc_setAssociatedObject(item, &kShown, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return kept;
+}
 
-    AZAToast(self.view, @"No se encontró el medio del estado");
+%new
+- (void)azaSaveCurrentStatus {
+    NSString *kept = [self azaKeepShown:NO];
+    BOOL vid = [@[@"mp4", @"mov", @"m4v"] containsObject:kept.pathExtension ?: @""];
+    AZAToast(self.view, !kept ? [AZATheme t:@"No se encontró la foto o el video" en:@"Couldn't find the photo or video"]
+                      : vid ? [AZATheme t:@"Video en Estados guardados ✓" en:@"Video in Saved status ✓"]
+                            : [AZATheme t:@"Foto en Estados guardados ✓" en:@"Photo in Saved status ✓"]);
 }
 
 // --- Guardar estados vencidos: auto-guarda el estado al verlo ---
 %new
 - (void)azaAutoKeep {
-    if (!AZAOn(@"status_keep")) return;
-    static NSMutableSet *kept = nil;
-    if (!kept) kept = [NSMutableSet set];
-    NSFileManager *fm = [NSFileManager defaultManager];
-
-    id item = nil;
-    @try { item = [self valueForKey:@"currentStatusItem"]; } @catch (__unused NSException *e) {}
-    if (!item) { @try { item = [self valueForKey:@"displayedStatus"]; } @catch (__unused NSException *e) {} }
-
-    // (1) Archivo real
-    if (item) {
-        int budget = 600;
-        NSString *path = AZAScan(item, 4, [NSMutableSet set], &budget);
-        if (path) {
-            if ([kept containsObject:path]) return;
-            NSString *ext = path.pathExtension.lowercaseString;
-            BOOL vid = [ext isEqualToString:@"mp4"] || [ext isEqualToString:@"mov"] || [ext isEqualToString:@"m4v"];
-            if (vid && UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(path)) {
-                UISaveVideoAtPathToSavedPhotosAlbum(path, nil, nil, NULL); [kept addObject:path]; return;
-            }
-            UIImage *img = [UIImage imageWithContentsOfFile:path];
-            if (img) { UIImageWriteToSavedPhotosAlbum(img, nil, nil, NULL); [kept addObject:path]; return; }
-        }
-    }
-    // (2) Video en reproducción
-    AVPlayer *player = AZAPlayerInLayer(self.view.layer);
-    if (player && player.currentItem && [player.currentItem.asset isKindOfClass:[AVURLAsset class]]) {
-        NSURL *u = ((AVURLAsset *)player.currentItem.asset).URL;
-        if (u.isFileURL && [fm fileExistsAtPath:u.path] && ![kept containsObject:u.path] &&
-            UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(u.path)) {
-            UISaveVideoAtPathToSavedPhotosAlbum(u.path, nil, nil, NULL); [kept addObject:u.path]; return;
-        }
-    }
-    // (3) Imagen en pantalla (dedupe por el item mostrado)
-    UIImage *fg = AZAForegroundImage(self.view);
-    if (fg) {
-        NSString *k = [NSString stringWithFormat:@"img-%p", item];
-        if ([kept containsObject:k]) return;
-        UIImageWriteToSavedPhotosAlbum(fg, nil, nil, NULL); [kept addObject:k];
-    }
+    if (AZAOn(@"status_keep")) [self azaKeepShown:YES];
 }
 
 // Cuando cambia el estado mostrado (al deslizar), guardar también.

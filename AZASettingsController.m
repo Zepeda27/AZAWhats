@@ -8,6 +8,7 @@
 #import "AZAPrefs.h"
 #import "AZATools.h"
 #import "AZANotes.h"
+#import "AZAVault.h"
 #import "AZABackup.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -177,7 +178,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"exceptions": @"person.2",
             // Estados
             @"status_stealth": @"eye.slash", @"status_download": @"arrow.down.circle",
-            @"status_keep": @"clock.arrow.circlepath", @"status_ring": @"circle.circle",
+            @"status_keep": @"clock.arrow.circlepath", @"status_ring": @"circle.circle", @"status_saved": @"photo.on.rectangle.angled",
             @"status_grid": @"square.grid.3x3", @"status_tray": @"rectangle.topthird.inset.filled", @"status_tray_top": @"arrow.up.square",
             // Mensajes
             @"anti_revoke": @"trash.slash", @"view_once": @"1.circle",
@@ -244,9 +245,10 @@ static NSString *AZAIconFor(NSString *key) {
         ]),
         S(L(@"Estados", @"Status"), @"circle.dashed", @[
             T(L(@"Ver sin que se note", @"View without a trace"), nil, @"status_stealth", NO),
-            T(L(@"Descargar estados", @"Download status"), nil, @"status_download", NO),
-            T(L(@"Guardar estados vencidos", @"Keep expired status"), nil, @"status_keep", NO),
-            T(L(@"Anillo de estado", @"Status ring"), nil, @"status_ring", NO),
+            T(L(@"Descargar estados", @"Download status"), L(@"Con la flecha que sale al ver un estado", @"With the arrow shown while viewing a status"), @"status_download", NO),
+            T(L(@"Guardar estados vencidos", @"Keep expired status"), L(@"Guarda solo cada estado que ves", @"Automatically keeps each status you view"), @"status_keep", NO),
+            B(L(@"Estados guardados", @"Saved status"), @"status_saved"),
+            T(L(@"Aro de vidrio", @"Glass ring"), L(@"En las fotos de tus chats", @"On your chat photos"), @"status_ring", NO),
             T(L(@"Novedades en cuadrícula", @"Status grid"), L(@"Tarjetas de tres en tres, hacia abajo", @"Cards in rows of three"), @"status_grid", NO),
             T(L(@"Estados arriba en Chats", @"Status above Chats"), L(@"Tarjetas debajo del buscador", @"Cards below the search bar"), @"status_tray", NO),
             T(L(@"Ponerlos arriba del buscador", @"Put them above the search bar"), L(@"Cuadritos pequeños, junto al título", @"Small cards, next to the title"), @"status_tray_top", NO),
@@ -567,6 +569,7 @@ static NSDate *gDeclinedAt = nil;
 - (void)openGithub  { [self azaOpenURL:@"https://github.com/Zepeda27/AZAWhats"]; }
 - (void)aza_news    { [self azaPush:[AZANewsController new]]; }
 - (void)cloud_backup { [self azaPush:[AZABackupController new]]; }
+- (void)status_saved { [self azaPush:[AZAStatusVaultController new]]; }
 - (void)notes_list  { [self azaPush:[AZANotesController new]]; }
 - (void)quick_list  { [self azaPush:[AZAQuickController new]]; }
 
