@@ -2,6 +2,7 @@
 #import <objc/runtime.h>
 #import "AZAPrefs.h"
 #import "AZALog.h"
+#import "AZAGlass.h"
 
 // =====================================================================
 // AZAWhats — Quien está en línea: marco verde y puntito en la foto, y nombre en verde (online_ring)
@@ -161,49 +162,9 @@ static void AZAName(WAChatSessionCell *cell, UIView *photo) {        // photo ni
 }
 @end
 
-// ---- Aro de vidrio (status_ring): un dibujo por tamaño, compartido por todas las filas ----
+// ---- Aro de vidrio (status_ring) ----
 static UIImage *AZAGlassImage(CGFloat w, BOOL sq) {
-    static NSCache *cache;
-    if (!cache) cache = [NSCache new];
-    NSString *key = [NSString stringWithFormat:@"%.1f-%d", w, sq];
-    UIImage *hit = [cache objectForKey:key];
-    if (hit) return hit;
-    UIImage *img = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(w, w)] imageWithActions:^(UIGraphicsImageRendererContext *r) {
-        CGContextRef c = r.CGContext;
-        CGFloat R = sq ? w * 0.22 : w / 2, L = MAX(3, w * 0.08);
-        CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
-        void (^edge)(CGFloat, CGFloat, NSArray *) = ^(CGFloat in, CGFloat line, NSArray *white) {    // trazo a "in" del borde, con brillo en diagonal
-            CGContextSaveGState(c);
-            CGContextAddPath(c, [UIBezierPath bezierPathWithRoundedRect:CGRectMake(in, in, w - 2 * in, w - 2 * in) cornerRadius:MAX(1, R - in)].CGPath);
-            CGContextSetLineWidth(c, line);
-            CGContextReplacePathWithStrokedPath(c);
-            CGContextClip(c);
-            NSMutableArray *colors = [NSMutableArray array];
-            CGFloat at[4] = {0};
-            for (NSUInteger i = 0; i < white.count; i++) {
-                at[i] = [white[i][0] doubleValue];
-                [colors addObject:(id)[UIColor colorWithRed:1 green:1 blue:1 alpha:[white[i][1] doubleValue]].CGColor];
-            }
-            CGGradientRef g = CGGradientCreateWithColors(rgb, (__bridge CFArrayRef)colors, at);
-            CGContextDrawLinearGradient(c, g, CGPointZero, CGPointMake(w, w), 0);
-            CGGradientRelease(g);
-            CGContextRestoreGState(c);
-        };
-        void (^dark)(CGFloat, CGFloat, CGFloat) = ^(CGFloat in, CGFloat line, CGFloat a) {
-            UIBezierPath *p = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(in, in, w - 2 * in, w - 2 * in) cornerRadius:MAX(1, R - in)];
-            p.lineWidth = line;
-            [[UIColor colorWithWhite:0 alpha:a] setStroke];
-            [p stroke];
-        };
-        dark(L / 2, L, 0.16);                                                                    // para que se note en fotos blancas
-        edge(L / 2, L, @[@[@0, @0.62], @[@0.35, @0.26], @[@0.65, @0.20], @[@1, @0.46]]);        // cuerpo
-        edge(0.5, 1, @[@[@0, @1], @[@0.3, @0.45], @[@0.7, @0.25], @[@1, @0.85]]);               // brillo de afuera
-        edge(L, 0.75, @[@[@0, @0.35], @[@0.5, @0.25], @[@1, @0.75]]);                           // filo de adentro
-        dark(L + 0.75, 0.75, 0.22);
-        CGColorSpaceRelease(rgb);
-    }];
-    [cache setObject:img forKey:key];
-    return img;
+    return AZAGlassFrame(CGSizeMake(w, w), sq ? w * 0.22 : w / 2, MIN(5, MAX(3, w * 0.08)));
 }
 static void AZAGlassOn(id owner, UIView *photo) {                // photo nil = quitar el aro
     UIImageView *g = objc_getAssociatedObject(owner, &kGlass);
@@ -237,6 +198,51 @@ static void AZACallPhoto(UIView *photo) {
     [gCallPhotos addObject:photo];
     AZASquarePhoto(photo);
     AZAGlassOn(photo, AZAPrefOn(@"status_ring") ? photo : nil);
+}
+
+// ---- Tarjetas de estados en Novedades: el mismo marco, alrededor de toda la tarjeta ----
+static NSHashTable *gTiles;
+static CGFloat AZACorner(UIView *v, CGSize s, int depth) {     // el redondeo de la tarjeta de WhatsApp
+    if (v.layer.cornerRadius > 2 && fabs(v.bounds.size.width - s.width) < 3 && fabs(v.bounds.size.height - s.height) < 3) return v.layer.cornerRadius;
+    if (depth > 0) for (UIView *x in v.subviews) {
+        if (objc_getAssociatedObject(x, &kGlass)) continue;
+        CGFloat r = AZACorner(x, s, depth - 1);
+        if (r > 0) return r;
+    }
+    return 0;
+}
+static void AZATile(UIView *cell) {
+    UIImageView *g = objc_getAssociatedObject(cell, &kGlass);
+    CGSize s = cell.bounds.size;
+    if (!AZAPrefOn(@"status_ring") || s.width < 40 || s.height < 40) { [g removeFromSuperview]; return; }
+    [gTiles addObject:cell];
+    if (!g) {
+        g = [UIImageView new];
+        g.layer.zPosition = 50;
+        objc_setAssociatedObject(g, &kGlass, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(cell, &kGlass, g, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (g.superview != cell) [cell addSubview:g];
+    if (!CGRectEqualToRect(g.frame, cell.bounds)) g.frame = cell.bounds;
+    CGFloat r = AZACorner(cell, s, 4);
+    UIImage *img = AZAGlassFrame(s, r > 0 ? MIN(r, MIN(s.width, s.height) / 2) : 16, 3.5);
+    if (g.image != img) g.image = img;
+}
+
+// ---- Tu foto en la pantalla "Tú" ----
+extern "C" void AZASquareBig(UIView *photo);
+static NSHashTable *gHeads;
+static void AZAMine(UIView *head) {
+    [gHeads addObject:head];
+    for (NSString *n in @[@"$__lazy_storage_$_profilePhotoBorderView", @"profilePhotoButton", @"$__lazy_storage_$_profilePhotoView"]) {
+        UIView *v = AZAOwnView(head, n.UTF8String);
+        if (v && v.bounds.size.width > 40) AZASquareBig(v);
+    }
+    UIView *photo = AZAOwnView(head, "$__lazy_storage_$_profilePhotoView"), *button = AZAOwnView(head, "profilePhotoButton");
+    // Si la foto la enseña el botón, el aro va en él para que no quede tapado
+    if ([button isKindOfClass:UIButton.class] && button.bounds.size.width > 40 && (((UIButton *)button).currentImage || ((UIButton *)button).currentBackgroundImage)) photo = button;
+    BOOL ok = photo && photo.bounds.size.width > 40 && fabs(photo.bounds.size.width - photo.bounds.size.height) < 6;
+    if (photo) AZAGlassOn(head, ok && AZAPrefOn(@"status_ring") ? photo : nil);
 }
 
 static void AZAPaint(WAChatSessionCell *cell) {
@@ -327,6 +333,14 @@ static void AZAChanged(id self, SEL _cmd, id conn, NSUInteger presence, id jid) 
 - (void)setChatSession:(id)s { %orig; AZAPaint(self); }
 %end
 
+%hook _TtC18WAUpdatesTabStatus23WAUpdatesStatusTileCell
+- (void)layoutSubviews { %orig; AZATile((UIView *)self); }
+%end
+
+%hook WASettingsProfileHeaderView
+- (void)layoutSubviews { %orig; AZAMine((UIView *)self); }
+%end
+
 %hook WDSProfilePhotoView
 - (void)layoutSubviews { %orig; AZACallPhoto((UIView *)self); }
 - (void)didMoveToWindow { %orig; if (((UIView *)self).window) AZACallPhoto((UIView *)self); }
@@ -335,6 +349,8 @@ static void AZAChanged(id self, SEL _cmd, id conn, NSUInteger presence, id jid) 
 %ctor {
     gCells = [NSHashTable weakObjectsHashTable];
     gCallPhotos = [NSHashTable weakObjectsHashTable];
+    gTiles = [NSHashTable weakObjectsHashTable];
+    gHeads = [NSHashTable weakObjectsHashTable];
     %init;
     BOOL (^install)(void) = ^BOOL{
         if (gChanged) return YES;
@@ -370,6 +386,8 @@ static void AZAChanged(id self, SEL _cmd, id conn, NSUInteger presence, id jid) 
                 });
             });
         if ([@[@"online_ring", @"square_avatars", @"status_ring"] containsObject:n.object ?: @""])
-            dispatch_async(dispatch_get_main_queue(), ^{ for (WAChatSessionCell *c in gCells.allObjects) AZAPaint(c); for (UIView *p in gCallPhotos.allObjects) AZACallPhoto(p); AZAAskSoon(); });
+            dispatch_async(dispatch_get_main_queue(), ^{ for (WAChatSessionCell *c in gCells.allObjects) AZAPaint(c); for (UIView *p in gCallPhotos.allObjects) AZACallPhoto(p);
+                for (UIView *v in gTiles.allObjects) AZATile(v); for (UIView *v in gHeads.allObjects) AZAMine(v);
+                AZAAskSoon(); });
     }];
 }

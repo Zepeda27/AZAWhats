@@ -11,6 +11,7 @@
 #import "AZAVault.h"
 #import "AZACallRec.h"
 #import "AZAStorage.h"
+#import "AZAProfile.h"
 #import "AZABackup.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -180,7 +181,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"exceptions": @"person.2",
             // Estados
             @"status_stealth": @"eye.slash", @"status_download": @"arrow.down.circle",
-            @"status_keep": @"clock.arrow.circlepath", @"status_ring": @"circle.circle", @"status_saved": @"photo.on.rectangle.angled",
+            @"status_keep": @"clock.arrow.circlepath", @"status_ring": @"circle.circle", @"channels_stack": @"square.stack.3d.up", @"status_saved": @"photo.on.rectangle.angled",
             @"status_grid": @"square.grid.3x3", @"status_tray": @"rectangle.topthird.inset.filled", @"status_tray_top": @"arrow.up.square",
             // Mensajes
             @"anti_revoke": @"trash.slash", @"view_once": @"1.circle",
@@ -250,7 +251,8 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Descargar estados", @"Download status"), L(@"Con la flecha que sale al ver un estado", @"With the arrow shown while viewing a status"), @"status_download", NO),
             T(L(@"Guardar estados vencidos", @"Keep expired status"), L(@"Guarda solo cada estado que ves", @"Automatically keeps each status you view"), @"status_keep", NO),
             B(L(@"Estados guardados", @"Saved status"), @"status_saved"),
-            T(L(@"Aro de vidrio", @"Glass ring"), L(@"En las fotos de Chats y Llamadas", @"On photos in Chats and Calls"), @"status_ring", NO),
+            T(L(@"Aro de vidrio", @"Glass ring"), L(@"En las fotos y en las tarjetas de estados", @"On photos and status cards"), @"status_ring", NO),
+            T(L(@"Canales apilados", @"Stacked channels"), L(@"Con un botón para desplegarlos", @"With a button to expand them"), @"channels_stack", NO),
             T(L(@"Novedades en cuadrícula", @"Status grid"), L(@"Tarjetas de tres en tres, hacia abajo", @"Cards in rows of three"), @"status_grid", NO),
             T(L(@"Estados arriba en Chats", @"Status above Chats"), L(@"Tarjetas debajo del buscador", @"Cards below the search bar"), @"status_tray", NO),
             T(L(@"Ponerlos arriba del buscador", @"Put them above the search bar"), L(@"Cuadritos pequeños, junto al título", @"Small cards, next to the title"), @"status_tray_top", NO),
@@ -297,7 +299,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Ocultar contenido en notificaciones", @"Hide notification content"), L(@"Se ve quién escribe, no el mensaje", @"Shows who, not the message"), @"hide_notif_content", NO),
         ]),
         S(L(@"Apariencia", @"Appearance"), @"paintpalette", @[
-            T(L(@"Avatares cuadrados", @"Square avatars"), L(@"En Chats y en Llamadas", @"In Chats and Calls"), @"square_avatars", YES),
+            T(L(@"Avatares cuadrados", @"Square avatars"), L(@"En Chats, Llamadas y tu perfil", @"In Chats, Calls and your profile"), @"square_avatars", YES),
             T(L(@"AW en la barra de abajo", @"AW in the bottom bar"), L(@"Abre este menú y quita el botón flotante", @"Opens this menu and removes the floating button"), @"aw_tab", NO),
             B(L(@"Fuentes", @"Fonts"), @"fonts"),
             B(L(@"Tamaño de letra", @"Text size"), @"text_size"),
@@ -355,8 +357,8 @@ static NSString *AZAIconFor(NSString *key) {
     [self buildModel];
     [self refreshTitle];
     if ([self isRoot]) {
-        self.tableView.tableHeaderView = [self makeHeader];
-        self.navigationItem.titleView = [UIView new];   // el nombre ya va grande en la cabecera
+        self.tableView.tableHeaderView = [AZAProfileView headerForWidth:self.view.bounds.size.width];     // tu perfil
+        self.navigationItem.titleView = [UIView new];
     }
     [AZATheme styleTable:self.tableView];
     self.tableView.rowHeight = UITableViewAutomaticDimension;
@@ -374,6 +376,7 @@ static NSString *AZAIconFor(NSString *key) {
     AZAFontsSetMenuOpen(YES);     // el menú se ve parejo, sin el tamaño custom
     [self buildModel];            // por si cambió el idioma dentro de una categoría
     [self refreshTitle];
+    if ([self isRoot]) [(AZAProfileView *)self.tableView.tableHeaderView reload];
     [self.tableView reloadData];
 }
 static NSDate *gLastCheck = nil;         // última revisión automática que sí llegó a contestar
@@ -394,26 +397,6 @@ static NSDate *gDeclinedAt = nil;
         gLastCheck = [NSDate date];
         [self azaCheckUpdate:YES];
     }
-}
-
-// Cabecera: logo AW dorado y, debajo, el nombre grande como en la pantalla "Tú"
-- (UIView *)makeHeader {
-    CGFloat w = self.view.bounds.size.width;
-    UIView *h = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 138)];
-    UILabel *(^add)(NSString *, UIFont *, UIColor *, CGFloat, CGFloat) =
-        ^UILabel *(NSString *text, UIFont *font, UIColor *color, CGFloat y, CGFloat height) {
-        UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(0, y, w, height)];
-        l.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-        l.textAlignment = NSTextAlignmentCenter;
-        l.text = text; l.font = font; l.textColor = color;
-        [h addSubview:l];
-        return l;
-    };
-    add(@"AW", [UIFont systemFontOfSize:52 weight:UIFontWeightHeavy], [AZATheme gold], 4, 60);
-    add(@"AZAWhats", [UIFont systemFontOfSize:28 weight:UIFontWeightBold], [UIColor labelColor], 66, 36);
-    add([NSString stringWithFormat:@"Grupo AZA · v%@", AZA_VERSION],
-        [UIFont systemFontOfSize:15 weight:UIFontWeightMedium], [UIColor secondaryLabelColor], 104, 20);
-    return h;
 }
 
 #pragma mark - Table

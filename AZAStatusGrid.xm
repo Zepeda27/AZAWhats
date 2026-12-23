@@ -134,6 +134,11 @@ static void AZARefreshTable(UIView *cell) {
     });
 }
 
+// Lo que la colección baja dentro de la celda: sin sumarlo, la última fila sale cortada
+static CGFloat AZAOffset(UIView *cell, UICollectionView *cv) {
+    return MIN(40, MAX(0, [cv.superview convertPoint:cv.frame.origin toView:cell].y));
+}
+
 static void AZAApply(UIView *cell, BOOL grid) {
     UICollectionView *cv = AZACollection(cell);
     if (!cv) return;
@@ -168,7 +173,7 @@ static void AZAApply(UIView *cell, BOOL grid) {
 
     // Avisar a la tabla que la fila creció (pocos intentos, para no ciclar)
     NSInteger tries = [objc_getAssociatedObject(cell, &kTries) integerValue];
-    if (cell.window && fabs(cv.bounds.size.height - need) > 1 && tries < 3) {
+    if (cell.window && (fabs(cv.bounds.size.height - need) > 1 || cell.bounds.size.height + 1 < need + AZAOffset(cell, cv)) && tries < 3) {
         objc_setAssociatedObject(cell, &kTries, @(tries + 1), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         AZARefreshTable(cell);
     }
@@ -199,7 +204,7 @@ static CGSize AZACellFit(UIView *self, SEL _cmd, CGSize target, float hp, float 
     gInOrig = YES;
     CGSize s = oCellFit(self, _cmd, target, hp, vp);
     gInOrig = was;
-    if (s.height < need) s.height = need;
+    s.height = MAX(s.height, need + AZAOffset(self, cv));
     return s;
 }
 

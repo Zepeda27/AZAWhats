@@ -49,10 +49,11 @@ static void AZAApplySquare(UIView *v) {
 #endif
 }
 
+static CGFloat gBiggest = 110;        // la de la pantalla "Tú" es más grande
 static BOOL AZAIsAvatarCircle(UIView *v) {
     CGFloat w = v.bounds.size.width, h = v.bounds.size.height;
     CGFloat diff = w > h ? w - h : h - w;
-    if (w < 24 || w > 110 || diff > 6) return NO;
+    if (w < 24 || w > gBiggest || diff > 6) return NO;
     if ([v isKindOfClass:[UIImageView class]]) return YES;
     if (v.layer.mask != nil) return YES;
     if (v.layer.cornerRadius >= w * 0.4) return YES;
@@ -120,6 +121,12 @@ extern "C" void AZASquarePhoto(UIView *photo) {
         if (AZAIsAvatarCircle(x)) AZAApplySquare(x);
         [stack addObjectsFromArray:x.subviews];
     }
+}
+
+extern "C" void AZASquareBig(UIView *photo) {
+    gBiggest = 220;
+    AZASquarePhoto(photo);
+    gBiggest = 110;
 }
 
 %hook WAChatSessionCell
