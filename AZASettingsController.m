@@ -9,6 +9,7 @@
 #import "AZATools.h"
 #import "AZANotes.h"
 #import "AZAVault.h"
+#import "AZACallRec.h"
 #import "AZABackup.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -192,7 +193,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"search_by_date": @"calendar.badge.clock", @"self_destruct": @"timer",
             // Multimedia
             @"always_hd": @"photo", @"send_original": @"doc.badge.arrow.up", @"audio_speed": @"gauge",
-            @"record_calls": @"recordingtape", @"file_viewer": @"folder",
+            @"call_rec": @"recordingtape", @"calls_list": @"phone.circle", @"file_viewer": @"folder",
             @"transcribe_audio": @"text.bubble", @"pip_video": @"pip",
             @"chat_bubble": @"bubble.left.circle",
             // Seguridad
@@ -277,7 +278,8 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Enviar siempre en HD", @"Always send in HD"), L(@"Fotos y videos", @"Photos and videos"), @"always_hd", NO),
             T(L(@"Enviar sin comprimir", @"Send uncompressed"), L(@"El archivo original, llega como documento", @"The original file, arrives as a document"), @"send_original", NO),
             T(L(@"Velocidad de audios", @"Audio speed"), nil, @"audio_speed", NO),
-            T(L(@"Grabar llamadas", @"Record calls"), nil, @"record_calls", NO),
+            T(L(@"Grabar llamadas", @"Record calls"), L(@"Suena un pitido suave para avisar", @"A soft beep lets the other person know"), @"call_rec", NO),
+            B(L(@"Llamadas grabadas", @"Recorded calls"), @"calls_list"),
             B(L(@"Visor de archivos", @"File viewer"), @"file_viewer"),
             T(L(@"Transcribir audios a texto", @"Transcribe audio"), nil, @"transcribe_audio", NO),
             T(L(@"Video flotante (PiP)", @"Floating video (PiP)"), nil, @"pip_video", NO),
@@ -513,6 +515,11 @@ static NSDate *gDeclinedAt = nil;
         [self alert:nil message:[AZATheme t:@"Cierra WhatsApp por completo y vuelve a abrirlo para ver el cambio en Chats. Debe estar prendido \"Estados arriba en Chats\"."
                                          en:@"Fully close WhatsApp and open it again to see the change in Chats. \"Status above Chats\" must be on."]];
     }
+    if (sw.on && [row.key isEqualToString:@"call_rec"]) {
+        [self alert:[AZATheme t:@"Se grabarán tus llamadas" en:@"Your calls will be recorded"]
+            message:[AZATheme t:@"Mientras esté prendido, cada llamada se graba sola y queda en \"Llamadas grabadas\".\n\nAl empezar, y luego cada 15 segundos, suena un pitido suave que también oye la otra persona. En algunos lugares la ley pide además avisar de palabra."
+                             en:@"While this is on, every call is recorded and saved in \"Recorded calls\".\n\nAt the start, and then every 15 seconds, a soft beep plays that the other person hears too. In some places the law also requires telling them."]];
+    }
     // WhatsApp solo entrega el "en línea" de otros a quien también muestra el suyo
     if (sw.on && [@[@"online_ring", @"hide_online", @"ghost_mode"] containsObject:row.key]
         && AZAPrefOn(@"online_ring") && AZAPrefOn(@"hide_online")) {
@@ -570,6 +577,7 @@ static NSDate *gDeclinedAt = nil;
 - (void)aza_news    { [self azaPush:[AZANewsController new]]; }
 - (void)cloud_backup { [self azaPush:[AZABackupController new]]; }
 - (void)status_saved { [self azaPush:[AZAStatusVaultController new]]; }
+- (void)calls_list   { [self azaPush:[AZACallsController new]]; }
 - (void)notes_list  { [self azaPush:[AZANotesController new]]; }
 - (void)quick_list  { [self azaPush:[AZAQuickController new]]; }
 

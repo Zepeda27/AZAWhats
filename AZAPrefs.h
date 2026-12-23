@@ -9,7 +9,7 @@ static inline NSArray<NSString *> *AZAPendingKeys(void) {
     return @[
             @"scheduled_avail", @"exceptions", @"auto_reply",
             @"translator", @"time_capsule", @"chat_stats", @"search_by_date", @"self_destruct",
-            @"audio_speed", @"record_calls", @"file_viewer", @"transcribe_audio", @"pip_video",
+            @"audio_speed", @"file_viewer", @"transcribe_audio", @"pip_video",
             @"chat_bubble", @"intruder_photo", @"emergency_wipe",
             @"theme_per_chat", @"sounds", @"nav_bar", @"block_ads", @"fake_location",
             @"fake_route", @"saved_locations", @"location_history", @"fake_contact",
