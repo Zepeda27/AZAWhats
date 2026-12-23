@@ -103,10 +103,11 @@
 
 @implementation AZASettingsBackup
 
-// Además de los interruptores: color, letra e idioma. Nada de licencia ni de usuario.
+// Además de los interruptores: color, letra, idioma y barra inferior. Nada de licencia ni de usuario.
 + (NSDictionary<NSString *, Class> *)extraKeys {
     return @{ @"aza_accent_hex": NSString.class, @"aza_font_family": NSString.class,
-              @"aza_font_scale": NSNumber.class, @"azawhats_language": NSString.class };
+              @"aza_font_scale": NSNumber.class, @"azawhats_language": NSString.class,
+              @"aza_tabs_on": NSArray.class, @"aza_tabs_seen": NSArray.class };
 }
 
 + (NSURL *)writeFileWithToggles:(NSArray<NSString *> *)keys {

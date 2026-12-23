@@ -3,6 +3,7 @@
 #import "AZARestore.h"
 #import "AZACallRec.h"
 #import "AZAVault.h"
+#import "AZACards.h"
 #import "AZATheme.h"
 #import "AZALog.h"
 #import <fts.h>
@@ -50,6 +51,7 @@ static unsigned long long AZAWalk(NSString *dir, BOOL cache, double age, BOOL er
     return sum;
 }
 static const double kFresh = 600;                 // lo de los últimos 10 minutos puede estar en uso
+unsigned long long AZAFolderSize(NSString *dir) { return AZAWalk(dir, NO, 0, NO); }
 static unsigned long long AZACache(double age, BOOL erase) {
     return AZAWalk(NSTemporaryDirectory(), YES, age, erase) + AZAWalk(AZADir(NSCachesDirectory), YES, age, erase);
 }
@@ -74,54 +76,6 @@ void AZAStorageAutoClean(void) {
 }
 
 #pragma mark - Piezas de la pantalla
-
-static UIColor *AZAHex(uint32_t c) { return [UIColor colorWithRed:(c >> 16) / 255.0 green:((c >> 8) & 255) / 255.0 blue:(c & 255) / 255.0 alpha:1]; }
-static UILabel *AZAText(NSString *s, CGFloat size, UIFontWeight w, UIColor *c) {
-    UILabel *l = [UILabel new];
-    l.text = s; l.font = [UIFont systemFontOfSize:size weight:w]; l.textColor = c; l.numberOfLines = 0;
-    return l;
-}
-static UIStackView *AZAStack(UILayoutConstraintAxis axis, CGFloat gap, NSArray *views) {
-    UIStackView *s = [[UIStackView alloc] initWithArrangedSubviews:views];
-    s.axis = axis; s.spacing = gap;
-    if (axis == UILayoutConstraintAxisHorizontal) s.alignment = UIStackViewAlignmentCenter;
-    return s;
-}
-static void AZAKeep(UIView *v) {                  // que no se encoja ni se estire a lo ancho
-    [v setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    [v setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-}
-
-// Barra de trozos de colores: parts = @[@[valor, color], …]; full = cuánto es la barra entera
-@interface AZABar : UIView
-@property (nonatomic, copy) NSArray<NSArray *> *parts;
-@property (nonatomic) double full;
-@end
-@implementation AZABar
-- (CGSize)intrinsicContentSize { return CGSizeMake(UIViewNoIntrinsicMetric, 8); }
-- (void)setParts:(NSArray<NSArray *> *)p {
-    _parts = [p copy];
-    [self.subviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
-    for (NSArray *x in _parts) { UIView *v = [UIView new]; v.backgroundColor = x[1]; [self addSubview:v]; }
-    [self setNeedsLayout];
-}
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    CGFloat w = self.bounds.size.width, h = self.bounds.size.height, gap = _parts.count > 1 ? 3 : 0, x = 0;
-    CGFloat room = w - gap * (_parts.count - 1), least = h;          // hasta lo más chico se ve
-    double extra = 0, big = 0;
-    for (NSArray *p in _parts) { double k = _full > 0 ? [p[0] doubleValue] / _full * room : 0; if (k < least) extra += least - k; else big += k; }
-    NSUInteger i = 0;
-    for (UIView *v in self.subviews) {
-        double k = _full > 0 ? [_parts[i++][0] doubleValue] / _full * room : 0;
-        k = k < least ? least : k - (_parts.count > 1 && big > 0 ? extra * k / big : 0);
-        v.frame = CGRectMake(x, 0, MAX(0, k), h);
-        v.layer.cornerRadius = h / 2;
-        x += k + gap;
-    }
-    self.layer.cornerRadius = h / 2;
-}
-@end
 
 typedef NS_ENUM(NSInteger, AZAKind) { AZAKindMedia, AZAKindChats, AZAKindCalls, AZAKindStatus, AZAKindBefore, AZAKindCache };
 @interface AZAPart : NSObject
@@ -151,25 +105,8 @@ typedef NS_ENUM(NSInteger, AZAKind) { AZAKindMedia, AZAKindChats, AZAKindCalls, 
     [super viewDidLoad];
     self.title = T(@"Almacenamiento", @"Storage");
     _picked = [NSMutableSet set];
-    _table = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStyleInsetGrouped];
-    _table.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    _table.dataSource = self; _table.delegate = self;
-    _table.rowHeight = UITableViewAutomaticDimension; _table.estimatedRowHeight = 70;
-    [AZATheme styleTable:_table];
-    _table.contentInset = UIEdgeInsetsMake(0, 0, 76, 0);
-    [self.view addSubview:_table];
-
-    _clean = [UIButton buttonWithType:UIButtonTypeSystem];
-    _clean.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
-    _clean.layer.cornerRadius = 25;
-    _clean.translatesAutoresizingMaskIntoConstraints = NO;
-    [_clean addTarget:self action:@selector(cleanPicked) forControlEvents:UIControlEventTouchUpInside];
-    [self.view addSubview:_clean];
-    UILayoutGuide *g = self.view.safeAreaLayoutGuide;
-    [NSLayoutConstraint activateConstraints:@[
-        [_clean.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:20], [_clean.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-20],
-        [_clean.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-12], [_clean.heightAnchor constraintEqualToConstant:50],
-    ]];
+    _table = AZACardTable(self, 76);
+    _clean = AZABigButton(self, @selector(cleanPicked));
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"arrow.clockwise"]
                                                                               style:UIBarButtonItemStylePlain target:self action:@selector(measure)];
     [self refresh];
@@ -298,28 +235,6 @@ typedef NS_ENUM(NSInteger, AZAKind) { AZAKindMedia, AZAKindChats, AZAKindCalls, 
 - (UIView *)tableView:(UITableView *)t viewForHeaderInSection:(NSInteger)s { return [UIView new]; }
 - (UIView *)tableView:(UITableView *)t viewForFooterInSection:(NSInteger)s { return [UIView new]; }
 
-- (UITableViewCell *)cell:(UIView *)content pad:(CGFloat)pad {
-    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-    c.backgroundColor = [AZATheme card];
-    c.selectionStyle = UITableViewCellSelectionStyleNone;
-    content.translatesAutoresizingMaskIntoConstraints = NO;
-    [c.contentView addSubview:content];
-    NSLayoutConstraint *low = [content.bottomAnchor constraintEqualToAnchor:c.contentView.bottomAnchor constant:-pad];
-    low.priority = 999;
-    [NSLayoutConstraint activateConstraints:@[
-        [content.topAnchor constraintEqualToAnchor:c.contentView.topAnchor constant:pad], low,
-        [content.leadingAnchor constraintEqualToAnchor:c.contentView.leadingAnchor constant:16],
-        [content.trailingAnchor constraintEqualToAnchor:c.contentView.trailingAnchor constant:-16],
-    ]];
-    return c;
-}
-- (UIView *)symbol:(NSString *)name color:(UIColor *)color {
-    UIImageView *i = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:name withConfiguration:
-        [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium]]];
-    i.tintColor = color; i.contentMode = UIViewContentModeCenter;
-    [i.widthAnchor constraintEqualToConstant:26].active = YES;
-    return i;
-}
 - (UITableViewCell *)usageCell {
     UIColor *dim = UIColor.secondaryLabelColor;
     UILabel *total = AZAText(_parts ? AZASize(_total) : @"…", 26, UIFontWeightHeavy, UIColor.labelColor);
@@ -336,7 +251,7 @@ typedef NS_ENUM(NSInteger, AZAKind) { AZAKindMedia, AZAKindChats, AZAKindCalls, 
         AZAText(T(@"Seleccionado para liberar", @"Selected to free up"), 13, UIFontWeightRegular, dim),
         AZAText(AZASize([self pickedBytes]), 21, UIFontWeightHeavy, [AZATheme accent])]);
     [all setCustomSpacing:14 afterView:top]; [all setCustomSpacing:12 afterView:bar];
-    return [self cell:all pad:16];
+    return AZACard(all, 16);
 }
 - (UITableViewCell *)placesCell {
     NSMutableArray *rows = [NSMutableArray arrayWithObject:AZAText(T(@"Desglose por ubicación", @"By location"), 17, UIFontWeightBold, UIColor.labelColor)];
@@ -353,7 +268,7 @@ typedef NS_ENUM(NSInteger, AZAKind) { AZAKindMedia, AZAKindChats, AZAKindCalls, 
         [rows addObject:AZAStack(UILayoutConstraintAxisVertical, 6, @[AZAStack(UILayoutConstraintAxisHorizontal, 8, @[n, s]), b])];
     }
     if (!_places) [rows addObject:AZAText(T(@"Calculando…", @"Calculating…"), 13, UIFontWeightRegular, UIColor.secondaryLabelColor)];
-    return [self cell:AZAStack(UILayoutConstraintAxisVertical, 12, rows) pad:16];
+    return AZACard(AZAStack(UILayoutConstraintAxisVertical, 12, rows), 16);
 }
 - (UITableViewCell *)partCell:(NSInteger)i {
     AZAPart *p = _parts[i];
@@ -361,14 +276,9 @@ typedef NS_ENUM(NSInteger, AZAKind) { AZAKindMedia, AZAKindChats, AZAKindCalls, 
     UILabel *title = AZAText(p.title, 16, UIFontWeightSemibold, UIColor.labelColor);
     UIView *head = title;
     if (p.badge) {
-        UILabel *b = AZAText([NSString stringWithFormat:@"  %@  ", p.badge], 11, UIFontWeightBold, p.badgeColor);
-        b.backgroundColor = [p.badgeColor colorWithAlphaComponent:0.18];
-        b.layer.cornerRadius = 9; b.clipsToBounds = YES;
-        [b.heightAnchor constraintEqualToConstant:18].active = YES;
-        AZAKeep(b);
         UIView *fill = [UIView new];
         [fill setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisHorizontal];
-        head = AZAStack(UILayoutConstraintAxisHorizontal, 6, @[title, b, fill]);
+        head = AZAStack(UILayoutConstraintAxisHorizontal, 6, @[title, AZABadge(p.badge, p.badgeColor), fill]);
     }
     UILabel *info = AZAText(p.info, 12, UIFontWeightRegular, dim);
     double pct = _total ? 100.0 * p.bytes / _total : 0;
@@ -389,62 +299,34 @@ typedef NS_ENUM(NSInteger, AZAKind) { AZAKindMedia, AZAKindChats, AZAKindCalls, 
         [k.heightAnchor constraintEqualToConstant:44].active = YES;
         [row addObject:k];
     }
-    [row addObjectsFromArray:@[[self symbol:p.icon color:p.color], AZAStack(UILayoutConstraintAxisVertical, 3, @[head, info]), AZAStack(UILayoutConstraintAxisVertical, 2, @[size, part])]];
-    if (p.opens) {
-        UIImageView *a = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right" withConfiguration:
-            [UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightBold]]];
-        a.tintColor = [AZATheme chevron]; AZAKeep(a);
-        [row addObject:a];
-    }
-    return [self cell:AZAStack(UILayoutConstraintAxisHorizontal, 10, row) pad:10];
-}
-// Fila con un menú a la derecha: options = @[@[valor, nombre], …]
-- (UITableViewCell *)menuCell:(NSString *)icon title:(NSString *)title info:(NSString *)info options:(NSArray<NSArray *> *)options now:(NSInteger)now set:(void (^)(NSInteger))set {
-    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-    NSMutableArray *acts = [NSMutableArray array];
-    __weak AZAStorageController *me = self;
-    for (NSArray *o in options) {
-        NSInteger v = [o[0] integerValue];
-        UIAction *a = [UIAction actionWithTitle:o[1] image:nil identifier:nil handler:^(UIAction *x) { set(v); [me refresh]; }];
-        a.state = v == now ? UIMenuElementStateOn : UIMenuElementStateOff;
-        if (v == now) [b setTitle:[o[1] stringByAppendingString:@" "] forState:UIControlStateNormal];
-        [acts addObject:a];
-    }
-    b.menu = [UIMenu menuWithTitle:@"" children:acts];
-    b.showsMenuAsPrimaryAction = YES;
-    b.titleLabel.font = [UIFont systemFontOfSize:16];
-    b.tintColor = [AZATheme accent];
-    [b setImage:[UIImage systemImageNamed:@"chevron.up.chevron.down" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
-    b.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;       // la flechita, después del texto
-    AZAKeep(b);
-    UIStackView *text = AZAStack(UILayoutConstraintAxisVertical, 2, @[AZAText(title, 16, UIFontWeightSemibold, UIColor.labelColor), AZAText(info, 12, UIFontWeightRegular, UIColor.secondaryLabelColor)]);
-    return [self cell:AZAStack(UILayoutConstraintAxisHorizontal, 10, @[[self symbol:icon color:UIColor.labelColor], text, b]) pad:12];
+    [row addObjectsFromArray:@[AZASymbol(p.icon, p.color), AZAStack(UILayoutConstraintAxisVertical, 3, @[head, info]), AZAStack(UILayoutConstraintAxisVertical, 2, @[size, part])]];
+    if (p.opens) [row addObject:AZAArrow()];
+    return AZACard(AZAStack(UILayoutConstraintAxisHorizontal, 10, row), 10);
 }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
     if (ip.section == 0) return [self usageCell];
     if (ip.section == 1) return [self placesCell];
     if (ip.section == 2) {
         if (ip.row) return [self partCell:ip.row - 1];
-        return [self cell:AZAStack(UILayoutConstraintAxisVertical, 2, @[AZAText(T(@"Elementos para limpiar", @"Things to clean"), 17, UIFontWeightBold, UIColor.labelColor),
-            AZAText(T(@"Marca el círculo de lo que quieras borrar.", @"Tap the circle of what you want to delete."), 13, UIFontWeightRegular, UIColor.secondaryLabelColor)]) pad:14];
+        return AZACardTitle(T(@"Elementos para limpiar", @"Things to clean"), T(@"Marca el círculo de lo que quieras borrar.", @"Tap the circle of what you want to delete."));
     }
     if (ip.row == 0) {
         unsigned long long cache = 0;
         for (AZAPart *p in _parts) if (p.kind == AZAKindCache) cache = p.bytes;
         UILabel *s = AZAText(AZASize(cache), 15, UIFontWeightRegular, UIColor.secondaryLabelColor); AZAKeep(s);
-        UITableViewCell *c = [self cell:AZAStack(UILayoutConstraintAxisHorizontal, 10, @[[self symbol:@"trash" color:UIColor.systemRedColor],
-            AZAStack(UILayoutConstraintAxisVertical, 2, @[AZAText(T(@"Limpiar caché", @"Clear cache"), 16, UIFontWeightSemibold, UIColor.systemRedColor),
-                AZAText(T(@"No toca tus chats, estados ni llamadas.", @"Your chats, statuses and calls are not touched."), 12, UIFontWeightRegular, UIColor.secondaryLabelColor)]), s]) pad:12];
+        UITableViewCell *c = AZACardRow(@"trash", UIColor.systemRedColor, T(@"Limpiar caché", @"Clear cache"), UIColor.systemRedColor, nil,
+            T(@"No toca tus chats, estados ni llamadas.", @"Your chats, statuses and calls are not touched."), @[s]);
         c.selectionStyle = UITableViewCellSelectionStyleDefault;
         return c;
     }
+    __weak AZAStorageController *me = self;
     if (ip.row == 1)
-        return [self menuCell:@"clock.arrow.circlepath" title:T(@"Limpieza automática", @"Automatic cleaning") info:T(@"Borra lo temporal de más de 3 días al abrir WhatsApp", @"Deletes temporary files older than 3 days when WhatsApp opens")
-            options:@[@[@0, T(@"Desactivada", @"Off")], @[@1, T(@"Diaria", @"Daily")], @[@7, T(@"Semanal", @"Weekly")]] now:AZAEvery() set:^(NSInteger v) {
-                [PREFS setInteger:v forKey:@"aza_clean_every"]; [PREFS setBool:v > 0 forKey:@"auto_clean"]; }];
-    return [self menuCell:@"gauge" title:T(@"Borrar si supera", @"Clean when over") info:T(@"Se revisa al abrir WhatsApp", @"Checked when WhatsApp opens")
-        options:@[@[@0, T(@"Desactivado", @"Off")], @[@250, @"250 MB"], @[@500, @"500 MB"], @[@1000, @"1 GB"]] now:[PREFS integerForKey:@"aza_clean_max"] set:^(NSInteger v) {
-            [PREFS setInteger:v forKey:@"aza_clean_max"]; }];
+        return AZACardMenu(@"clock.arrow.circlepath", T(@"Limpieza automática", @"Automatic cleaning"), T(@"Borra lo temporal de más de 3 días al abrir WhatsApp", @"Deletes temporary files older than 3 days when WhatsApp opens"),
+            @[@[@0, T(@"Desactivada", @"Off")], @[@1, T(@"Diaria", @"Daily")], @[@7, T(@"Semanal", @"Weekly")]], AZAEvery(), ^(NSInteger v) {
+                [PREFS setInteger:v forKey:@"aza_clean_every"]; [PREFS setBool:v > 0 forKey:@"auto_clean"]; [me refresh]; });
+    return AZACardMenu(@"gauge", T(@"Borrar si supera", @"Clean when over"), T(@"Se revisa al abrir WhatsApp", @"Checked when WhatsApp opens"),
+        @[@[@0, T(@"Desactivado", @"Off")], @[@250, @"250 MB"], @[@500, @"500 MB"], @[@1000, @"1 GB"]], [PREFS integerForKey:@"aza_clean_max"], ^(NSInteger v) {
+            [PREFS setInteger:v forKey:@"aza_clean_max"]; [me refresh]; });
 }
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [t deselectRowAtIndexPath:ip animated:YES];

@@ -103,10 +103,13 @@ __attribute__((constructor)) static void AZABackupHook(void) {
     if (_running || AZARestore.busy || !self.every || ![AZABackup linked] || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     if (!_online || (self.wifiOnly && !_wifi)) return;
     if (_tried && -_tried.timeIntervalSinceNow < 1800) return;           // si falló, no insistir enseguida
-    NSDate *due = self.last ? [NSCalendar.currentCalendar dateByAddingUnit:self.every == 30 ? NSCalendarUnitMonth : NSCalendarUnitDay
-                                 value:self.every == 30 ? 1 : self.every toDate:self.last options:0] : nil;
-    if (due.timeIntervalSinceNow > 0) return;
+    if (self.due.timeIntervalSinceNow > 0) return;
     [self start:NO];
+}
+- (NSDate *)due {
+    if (!self.every || !self.last) return nil;
+    BOOL month = self.every == 30;
+    return [NSCalendar.currentCalendar dateByAddingUnit:month ? NSCalendarUnitMonth : NSCalendarUnitDay value:month ? 1 : self.every toDate:self.last options:0];
 }
 
 #pragma mark Juntar
@@ -278,6 +281,7 @@ static NSNumber *AZAMark(NSString *path, unsigned long long size) {
         if (!z) return NO;
         unsigned long long before = sent;
         NSString *fid = [c upload:z name:z.lastPathComponent progress:^BOOL(double f) {
+            self->_progress = total ? (before + size * f) / total : 0;
             [self say:[NSString stringWithFormat:self.media ? T(@"Fotos, videos y llamadas: %@ de %@", @"Photos, videos and calls: %@ of %@") : T(@"Llamadas: %@ de %@", @"Calls: %@ of %@"), [self size:before + (unsigned long long)(size * f)], [self size:total]]];
             return !self->_stop;
         } error:e];
@@ -302,7 +306,7 @@ static NSNumber *AZAMark(NSString *path, unsigned long long size) {
     if (!_online || (self.wifiOnly && !_wifi)) {
         [self say:_online ? T(@"Esperando Wi-Fi.", @"Waiting for Wi-Fi.") : T(@"Sin internet.", @"No internet.")]; return;
     }
-    _running = YES; _stop = _paused = NO; _tried = NSDate.date;
+    _running = YES; _stop = _paused = NO; _tried = NSDate.date; _progress = 0;
     UIApplication *app = UIApplication.sharedApplication;
     _bg = [app beginBackgroundTaskWithName:@"AZA respaldo" expirationHandler:^{ self->_stop = YES; self->_paused = YES; [self endBG]; }];
     if (manual) app.idleTimerDisabled = YES;
@@ -315,6 +319,7 @@ static NSNumber *AZAMark(NSString *path, unsigned long long size) {
         BOOL files = self.media || self.calls, recent = !manual && files && sent && -sent.timeIntervalSinceNow < 6 * 3600 && (!self.last || [self.last compare:sent] == NSOrderedAscending);
         NSURL *z = recent ? nil : [self makeChats:&e];
         NSString *fid = z ? [c upload:z name:z.lastPathComponent progress:^BOOL(double f) {
+            self->_progress = f;
             [self say:[NSString stringWithFormat:T(@"Subiendo los chats: %d%%", @"Uploading chats: %d%%"), (int)(f * 100)]];
             return !self->_stop;
         } error:&e] : nil;
@@ -351,124 +356,4 @@ static NSNumber *AZAMark(NSString *path, unsigned long long size) {
         dispatch_async(dispatch_get_main_queue(), ^{ done(z, e.localizedDescription); });
     });
 }
-@end
-
-#pragma mark - Pantalla
-
-@implementation AZABackupController { BOOL _busy; }
-- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.title = T(@"Respaldo en la nube", @"Cloud backup");
-    [AZATheme styleTable:self.tableView];
-    [[NSNotificationCenter defaultCenter] addObserver:self.tableView selector:@selector(reloadData) name:kAZABackupChanged object:nil];
-}
-- (NSArray<NSArray *> *)freqs {
-    return @[@[@0, T(@"Nunca", @"Never"), @"xmark.circle"], @[@1, T(@"Diario", @"Daily"), @"sun.max"],
-             @[@7, T(@"Semanal", @"Weekly"), @"calendar"], @[@30, T(@"Mensual", @"Monthly"), @"calendar.circle"]];
-}
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 5; }
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? AZABackup.clouds.count : s == 1 ? 4 : s == 2 ? 3 : s == 3 ? 2 : AZARestore.canUndo ? 4 : 3; }
-- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s {
-    return @[T(@"Dónde", @"Where"), T(@"Cada cuánto", @"How often"), T(@"Qué y cómo", @"What and how"), T(@"Ahora", @"Now"), T(@"Restaurar", @"Restore")][s];
-}
-- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
-    AZABackup *b = AZABackup.shared;
-    if (s == 1) return T(@"El iPhone no deja respaldar con WhatsApp cerrado: se hace solo al abrirlo, cuando ya toca.",
-                         @"iPhone can't back up while WhatsApp is closed: it runs by itself when you open it and it's due.");
-    if (s == 2) return T(@"Siempre va todo lo que WhatsApp necesita para recuperar los chats. De las fotos, videos, audios y llamadas grabadas solo se sube lo nuevo.",
-                         @"Everything WhatsApp needs to recover chats is always included. For photos, videos, audio and recorded calls only new files are uploaded.");
-    if (s == 4) return AZARestore.status ?: T(@"Restaurar cambia los chats de este iPhone por los de la copia. Antes se guarda lo que tienes ahora, por si quieres deshacerlo.",
-                                             @"Restoring replaces the chats on this iPhone with the ones in the copy. What you have now is kept first, in case you want to undo it.");
-    if (s != 3) return nil;
-    if (b.status) return b.status;
-    return b.last ? [T(@"Último respaldo: ", @"Last backup: ") stringByAppendingString:[NSDateFormatter localizedStringFromDate:b.last
-                        dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle]] : T(@"Todavía no hay respaldos.", @"No backups yet.");
-}
-- (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
-    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-    c.backgroundColor = [AZATheme card]; c.detailTextLabel.textColor = [UIColor secondaryLabelColor];
-    AZABackup *b = AZABackup.shared; BOOL linked = [AZABackup linked] != nil; NSString *icon = nil;
-    if (ip.section == 0) {
-        id<AZACloud> x = AZABackup.clouds[ip.row]; icon = @"externaldrive.badge.icloud";
-        c.textLabel.text = x.name;
-        c.detailTextLabel.text = !x.available ? T(@"Próximamente", @"Coming soon") : x.account ?: T(@"Toca para vincular", @"Tap to link");
-        c.textLabel.enabled = x.available;
-        if (x.available && x.account) c.accessoryType = UITableViewCellAccessoryCheckmark;
-    } else if (ip.section == 1) {
-        NSArray *f = [self freqs][ip.row]; c.textLabel.text = f[1]; icon = f[2];
-        if (b.every == [f[0] integerValue]) c.accessoryType = UITableViewCellAccessoryCheckmark;
-    } else if (ip.section == 2) {
-        UISwitch *w = [UISwitch new]; w.onTintColor = [AZATheme accent]; w.tag = ip.row; w.on = ip.row == 2 ? b.wifiOnly : ip.row ? b.calls : b.media;
-        [w addTarget:self action:@selector(flip:) forControlEvents:UIControlEventValueChanged];
-        c.accessoryView = w; c.selectionStyle = UITableViewCellSelectionStyleNone;
-        c.textLabel.text = @[T(@"Fotos, videos y audios", @"Photos, videos and audio"), T(@"Llamadas grabadas", @"Recorded calls"), T(@"Solo con Wi-Fi", @"Wi-Fi only")][ip.row];
-        icon = @[@"photo.on.rectangle", @"recordingtape", @"wifi"][ip.row];
-    } else if (ip.section == 4) {
-        c.textLabel.text = @[T(@"Restaurar desde la nube", @"Restore from the cloud"), T(@"Restaurar desde un archivo", @"Restore from a file"),
-                             T(@"Recuperar fotos, videos y llamadas", @"Recover photos, videos and calls"), T(@"Deshacer la restauración", @"Undo the restore")][ip.row];
-        icon = @[@"icloud.and.arrow.down", @"folder", @"photo.on.rectangle", @"arrow.uturn.backward"][ip.row];
-        if (ip.row == 1) c.detailTextLabel.text = T(@"Un .zip guardado en el iPhone, MEGA, Dropbox…", @"A .zip saved on the iPhone, MEGA, Dropbox…");
-        if (AZARestore.busy && ip.row == 2) { c.textLabel.text = T(@"Detener", @"Stop"); icon = @"stop.circle"; }
-        c.textLabel.enabled = AZARestore.busy ? ip.row == 2 : (ip.row == 1 || ip.row == 3 || linked) && !b.running;
-    } else if (ip.row == 0) {
-        c.textLabel.text = b.running ? T(@"Detener", @"Stop") : T(@"Respaldar ahora", @"Back up now");
-        c.textLabel.enabled = b.running || linked; icon = b.running ? @"stop.circle" : @"icloud.and.arrow.up";
-    } else {
-        c.textLabel.text = _busy ? T(@"Preparando…", @"Preparing…") : T(@"Guardar los chats en otra app", @"Save chats to another app");
-        c.detailTextLabel.text = T(@"MEGA, Dropbox, Archivos…", @"MEGA, Dropbox, Files…"); icon = @"square.and.arrow.up";
-    }
-    c.imageView.image = [UIImage systemImageNamed:icon]; c.imageView.tintColor = [AZATheme accent];
-    return c;
-}
-- (void)flip:(UISwitch *)w { AZABackup *b = AZABackup.shared; if (w.tag == 2) b.wifiOnly = w.on; else if (w.tag) b.calls = w.on; else b.media = w.on; }
-- (void)tell:(NSString *)m {
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:nil message:m preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-    [self presentViewController:a animated:YES completion:nil];
-}
-- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
-    [t deselectRowAtIndexPath:ip animated:YES];
-    AZABackup *b = AZABackup.shared;
-    if (ip.section == 0) {
-        id<AZACloud> x = AZABackup.clouds[ip.row];
-        if (!x.available) return;
-        if (!x.account) {
-            [x linkFrom:self done:^(NSString *e) {
-                if (!e) for (id<AZACloud> o in AZABackup.clouds) if (o != x && o.account) [o unlink];    // una nube a la vez
-                [t reloadData];
-                if (e.length) [self tell:e];
-            }];
-            return;
-        }
-        UIAlertController *a = [UIAlertController alertControllerWithTitle:x.account
-            message:T(@"Los respaldos que ya subiste no se borran.", @"Backups already uploaded are not deleted.") preferredStyle:UIAlertControllerStyleAlert];
-        [a addAction:[UIAlertAction actionWithTitle:T(@"Desvincular", @"Unlink") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *y) { [b stop]; [x unlink]; [t reloadData]; }]];
-        [a addAction:[UIAlertAction actionWithTitle:T(@"Cancelar", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-        [self presentViewController:a animated:YES completion:nil];
-    } else if (ip.section == 1) {
-        b.every = [[self freqs][ip.row][0] integerValue]; [t reloadData];
-        if (b.every && ![AZABackup linked]) [self tell:T(@"Para que se haga solo, vincula primero una nube.", @"Link a cloud first so it can run by itself.")];
-    } else if (ip.section == 4) {
-        if (AZARestore.busy) { if (ip.row == 2) [AZARestore stop]; return; }
-        if (b.running) { [self tell:T(@"Espera a que termine el respaldo o detenlo.", @"Wait for the backup to finish or stop it.")]; return; }
-        if ((ip.row == 0 || ip.row == 2) && ![AZABackup linked]) { [self tell:T(@"Vincula primero una nube.", @"Link a cloud first.")]; return; }
-        if (ip.row == 0) [AZARestore fromCloud:self]; else if (ip.row == 1) [AZARestore fromFile:self];
-        else if (ip.row == 2) [AZARestore mediaFromCloud:self]; else [AZARestore undo:self];
-    } else if (ip.section == 3 && ip.row == 0) {
-        if (b.running) [b stop]; else if ([AZABackup linked]) [b start:YES]; else [self tell:T(@"Vincula primero una nube.", @"Link a cloud first.")];
-    } else if (ip.section == 3 && !_busy) {
-        _busy = YES; [t reloadData];
-        CGRect at = [t rectForRowAtIndexPath:ip];
-        [b exportChats:^(NSURL *z, NSString *e) {
-            self->_busy = NO; [t reloadData];
-            if (!z) { [self tell:e]; return; }
-            UIActivityViewController *v = [[UIActivityViewController alloc] initWithActivityItems:@[z] applicationActivities:nil];
-            v.popoverPresentationController.sourceView = t; v.popoverPresentationController.sourceRect = at;
-            v.completionWithItemsHandler = ^(UIActivityType y, BOOL done, NSArray *r, NSError *er) { [NSFileManager.defaultManager removeItemAtURL:z error:nil]; };
-            [self presentViewController:v animated:YES completion:nil];
-        }];
-    }
-}
-- (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self.tableView]; }
 @end

@@ -32,13 +32,13 @@ static BOOL AZATabOn(void) {
     return !gGaveUp && AZAPrefOn(@"aw_tab") && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
 }
 
-// La pastilla: lo ancho que no llega a las orillas
+// La pastilla: lo ancho que no llega a las orillas (con menos pestañas es más corta)
 static UIView *AZAPill(UIView *v, UITabBar *bar, int depth) {
     CGFloat w = bar.bounds.size.width;
     for (UIView *s in v.subviews) {
         if (s == gAW || s.hidden) continue;
         CGRect f = [s convertRect:s.bounds toView:bar];
-        if (f.size.height >= 44 && f.size.height <= 80 && f.size.width > w * 0.6 && CGRectGetMinX(f) >= 8 && CGRectGetMaxX(f) <= w - 8) return s;
+        if (f.size.height >= 44 && f.size.height <= 80 && f.size.width > MAX(120, w * 0.12 * MIN(5, bar.items.count)) && CGRectGetMinX(f) >= 8 && CGRectGetMaxX(f) <= w - 8) return s;
         UIView *deep = depth > 0 ? AZAPill(s, bar, depth - 1) : nil;
         if (deep) return deep;
     }

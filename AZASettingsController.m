@@ -13,7 +13,7 @@
 #import "AZAStorage.h"
 #import "AZAProfile.h"
 #import "AZABackup.h"
-#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import "AZATabs.h"
 
 // Tipos de fila
 typedef NS_ENUM(NSInteger, AZARowType) {
@@ -116,7 +116,7 @@ typedef NS_ENUM(NSInteger, AZARowType) {
 // Menú de dos niveles con el mismo controlador:
 //  - categoryIndex == NSNotFound  -> pantalla principal (lista de categorías)
 //  - categoryIndex == n           -> solo las opciones de la categoría n
-@interface AZASettingsController () <UIDocumentPickerDelegate>
+@interface AZASettingsController ()
 @property (nonatomic, strong) NSArray<AZASection *> *sections;
 @property (nonatomic) NSInteger categoryIndex;
 @end
@@ -214,9 +214,6 @@ static NSString *AZAIconFor(NSString *key) {
             @"saved_locations": @"bookmark", @"location_history": @"clock.arrow.circlepath",
             // Contactos
             @"fake_contact": @"person.crop.circle.badge.questionmark", @"online_ring": @"person.crop.circle.badge.checkmark",
-            // Respaldo
-            @"backup_export": @"arrow.up.doc", @"backup_import": @"arrow.down.doc",
-            @"cloud_backup": @"icloud.and.arrow.up",
             // Almacenamiento
             @"auto_clean": @"sparkles",
             // Avanzado
@@ -301,13 +298,13 @@ static NSString *AZAIconFor(NSString *key) {
         S(L(@"Apariencia", @"Appearance"), @"paintpalette", @[
             T(L(@"Avatares cuadrados", @"Square avatars"), L(@"En Chats, Llamadas y tu perfil", @"In Chats, Calls and your profile"), @"square_avatars", YES),
             T(L(@"AW en la barra de abajo", @"AW in the bottom bar"), L(@"Abre este menú y quita el botón flotante", @"Opens this menu and removes the floating button"), @"aw_tab", NO),
+            B(L(@"Personalizar barra inferior", @"Customize bottom bar"), @"nav_bar"),
             B(L(@"Fuentes", @"Fonts"), @"fonts"),
             B(L(@"Tamaño de letra", @"Text size"), @"text_size"),
             B(L(@"Temas y colores", @"Themes & colors"), @"themes"),
             T(L(@"Tema por chat", @"Per-chat theme"), nil, @"theme_per_chat", NO),
             B(L(@"Sonidos", @"Sounds"), @"sounds"),
             B(L(@"Icono de la app", @"App icon"), @"app_icon"),
-            B(L(@"Personalizar barra inferior", @"Customize bottom bar"), @"nav_bar"),
             B(L(@"Idioma: ", @"Language: "), @"toggleLanguage"),
             T(L(@"Bloquear anuncios de Meta", @"Block Meta ads"), nil, @"block_ads", NO),
         ]),
@@ -321,11 +318,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Resaltar a quien está en línea", @"Highlight who is online"), L(@"No sale si ocultas tu \"en línea\"", @"Won't show if you hide your \"online\""), @"online_ring", NO),
             B(L(@"Contacto falso", @"Fake contact"), @"fake_contact"),
         ]),
-        S(L(@"Respaldo", @"Backup"), @"arrow.clockwise.icloud", @[
-            B(L(@"Respaldo en la nube", @"Cloud backup"), @"cloud_backup"),
-            B(L(@"Exportar ajustes de AZAWhats", @"Export AZAWhats settings"), @"backup_export"),
-            B(L(@"Importar ajustes de AZAWhats", @"Import AZAWhats settings"), @"backup_import"),
-        ]),
+        S(L(@"Respaldo", @"Backup"), @"arrow.clockwise.icloud", @[]),        // pantalla propia: AZABackupController
         S(L(@"Almacenamiento", @"Storage"), @"internaldrive", @[
             // Tiene pantalla propia (AZAStorageController); aquí solo queda la llave para exportar los ajustes
             T(L(@"Limpieza automática", @"Auto clean"), nil, @"auto_clean", YES),
@@ -469,6 +462,7 @@ static NSDate *gDeclinedAt = nil;
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [t deselectRowAtIndexPath:ip animated:YES];
     if ([self isRoot]) {
+        if ([self categoryAt:ip] == 8) { [self azaPush:[AZABackupController new]]; return; }      // Respaldo
         if ([self categoryAt:ip] == 9) { [self azaPush:[AZAStorageController new]]; return; }     // Almacenamiento
         AZASettingsController *vc = [AZASettingsController new];
         vc.categoryIndex = [self categoryAt:ip];
@@ -552,7 +546,7 @@ static NSDate *gDeclinedAt = nil;
 - (void)openCert    { [self azaOpenURL:@"https://t.me/Zfull27"]; }
 - (void)openGithub  { [self azaOpenURL:@"https://github.com/Zepeda27/AZAWhats"]; }
 - (void)aza_news    { [self azaPush:[AZANewsController new]]; }
-- (void)cloud_backup { [self azaPush:[AZABackupController new]]; }
+- (void)nav_bar      { [self azaPush:[AZATabsController new]]; }
 - (void)status_saved { [self azaPush:[AZAStatusVaultController new]]; }
 - (void)calls_list   { [self azaPush:[AZACallsController new]]; }
 - (void)notes_list  { [self azaPush:[AZANotesController new]]; }
@@ -560,48 +554,13 @@ static NSDate *gDeclinedAt = nil;
 
 #pragma mark - Respaldo de ajustes
 
-- (NSArray<NSString *> *)toggleKeys {
++ (NSArray<NSString *> *)toggleKeys {
+    AZASettingsController *me = [AZASettingsController new];
+    [me buildModel];
     NSMutableArray *k = [NSMutableArray array];
-    for (AZASection *s in self.sections)
+    for (AZASection *s in me.sections)
         for (AZARow *r in s.rows) if (r.type == AZARowToggle) [k addObject:r.key];
     return k;
-}
-
-- (void)backup_export {
-    NSURL *u = [AZASettingsBackup writeFileWithToggles:[self toggleKeys]];
-    if (!u) { [self alert:[AZATheme t:@"No se pudo exportar" en:@"Couldn't export"] message:nil]; return; }
-    UIActivityViewController *a = [[UIActivityViewController alloc] initWithActivityItems:@[u] applicationActivities:nil];
-    a.popoverPresentationController.sourceView = self.view;
-    a.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), 80, 1, 1);
-    [self presentViewController:a animated:YES completion:nil];
-}
-
-- (void)backup_import {
-    UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc]
-        initForOpeningContentTypes:@[UTTypeJSON] asCopy:YES];
-    p.delegate = self;
-    [self presentViewController:p animated:YES completion:nil];
-}
-
-- (void)documentPicker:(UIDocumentPickerViewController *)p didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
-    if (!urls.firstObject) return;
-    NSInteger n = [AZASettingsBackup applyFile:urls.firstObject toggles:[self toggleKeys]];
-    [self buildModel];
-    [self refreshTitle];
-    [self.tableView reloadData];
-    NSString *title, *msg = nil;
-    if (n < 0) {
-        title = [AZATheme t:@"Archivo no válido" en:@"Invalid file"];
-        msg = [AZATheme t:@"Elige un archivo exportado desde AZAWhats." en:@"Pick a file exported from AZAWhats."];
-    } else {
-        title = [AZATheme t:@"Ajustes importados" en:@"Settings imported"];
-        msg = n == 0 ? [AZATheme t:@"Ya los tenías iguales." en:@"They were already the same."]
-                     : [AZATheme t:@"Cierra y abre WhatsApp para que se aplique todo."
-                                en:@"Close and reopen WhatsApp to apply everything."];
-    }
-    // el selector de archivos todavía se está cerrando
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{ [self alert:title message:msg]; });
 }
 
 - (void)aza_log     { [self azaPush:[AZALogController new]]; }
