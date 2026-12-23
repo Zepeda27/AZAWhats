@@ -17,8 +17,10 @@
 //
 //   Lugar:  fila de filtros de WAChatListViewController (sección 3, fila 0):
 //           se hace más alta y el panel va en el espacio nuevo de arriba.
-//           Ojo: esa fila responde UITableViewAutomaticDimension (se mide sola),
-//           así que el espacio se suma en la medida de la celda, no en la tabla.
+//           Esa fila se mide sola (UITableViewAutomaticDimension) a partir de sus
+//           restricciones. Los filtros llenan todo el alto y quedan centrados, así
+//           que NO basta mover contentView: el hueco se suma a su restricción de
+//           arriba (topConstraint) y la fila crece sola.
 //   Datos:  userContext.statusStorage  -> WAStatusInfoModel por contacto
 //   Abrir:  statusViewerViewControllerProvider (el visor normal de WhatsApp)
 // =====================================================================
@@ -89,7 +91,7 @@ static NSString *const kFold = @"status_tray_folded";
 static BOOL AZAFolded(void) { return [NSUserDefaults.standardUserDefaults boolForKey:kFold]; }
 static BOOL AZATrayOn(void) { return AZAPrefOn(@"status_tray") && !AZAPrefOn(@"status_tray_top"); }
 static CGFloat AZAPanelH(void) { return AZAFolded() ? 40 : kCardH + 2 * kPad; }
-static CGFloat AZAExtra(void) { return AZAPanelH() + 12; }          // 4 arriba, 8 abajo
+static CGFloat AZAExtra(void) { return AZAPanelH() + 8; }           // 4 arriba, 4 abajo
 
 static UIColor *AZAInk(CGFloat dark, CGFloat light) {               // blanco en oscuro, negro en claro
     return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
@@ -586,6 +588,37 @@ static UIViewController *AZAHost(UIView *v) {
     return nil;
 }
 
+// Restricción de arriba de los filtros + hueco del panel. WhatsApp sigue poniendo
+// "su" margen (cambia solo); aquí se le suma el hueco.
+static char kGap;
+@interface AZATopGap : NSLayoutConstraint
+@end
+@implementation AZATopGap
+- (void)setConstant:(CGFloat)c {
+    [super setConstant:c + [objc_getAssociatedObject(self, &kGap) doubleValue]];
+}
+@end
+static id AZAIvar(id o, const char *name, Class want) {
+    Ivar v = class_getInstanceVariable(object_getClass(o), name);
+    id x = v ? object_getIvar(o, v) : nil;
+    return [x isKindOfClass:want] ? x : nil;
+}
+static BOOL AZAGap(UITableViewCell *cell, CGFloat gap) {
+    NSLayoutConstraint *t = AZAIvar(cell, "topConstraint", NSLayoutConstraint.class);
+    if (!t) return NO;
+    if (![t isKindOfClass:AZATopGap.class]) {
+        if (gap < 1) return YES;
+        if (object_getClass(t) != NSLayoutConstraint.class) return NO;
+        object_setClass(t, AZATopGap.class);
+    }
+    CGFloat now = [objc_getAssociatedObject(t, &kGap) doubleValue];
+    if (fabs(now - gap) < 0.5) return YES;
+    CGFloat base = t.constant - now;
+    objc_setAssociatedObject(t, &kGap, @(gap), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    t.constant = base;
+    return YES;
+}
+
 %hook WAChatListViewController
 - (double)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
     double h = %orig;
@@ -601,14 +634,18 @@ static UIViewController *AZAHost(UIView *v) {
 
 %hook WAChatListTableViewCellChipButtons
 - (CGSize)systemLayoutSizeFittingSize:(CGSize)t withHorizontalFittingPriority:(UILayoutPriority)hp verticalFittingPriority:(UILayoutPriority)vp {
+    CGFloat gap = AZATrayOn() ? AZAExtra() : 0;
+    BOOL held = AZAGap(self, gap);
     CGSize s = %orig;
-    if (!AZATrayOn() || s.height < 1) return s;         // sin alto = filtros escondidos
-    s.height += AZAExtra();
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ AZALog(@"🟩 estados en Chats: la fila de filtros mide %.0f con el panel", s.height); });
+    if (!held && s.height >= 1) s.height += gap;        // plan B: sin restricción, se suma a mano
+    if (gap > 0) {
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{ AZALog(@"🟩 estados en Chats: la fila de filtros mide %.0f con el panel (sujeta=%d)", s.height, held); });
+    }
     return s;
 }
 - (void)layoutSubviews {
+    BOOL held = AZAGap(self, AZATrayOn() ? AZAExtra() : 0);
     %orig;
     AZAStoryBar *bar = objc_getAssociatedObject(self, &kBar);
     CGFloat extra = AZAExtra();
@@ -616,6 +653,7 @@ static UIViewController *AZAHost(UIView *v) {
     UIViewController *host = AZATrayOn() && b.height > extra + 20 && b.width > 200 ? AZAHost(self) : nil;
     if (!host) {
         bar.hidden = YES;
+        if (!held) [(UIView *)AZAIvar(self, "chipGroup", UIView.class) setTransform:CGAffineTransformIdentity];
         static int asked = 0;
         if (!bar && AZATrayOn() && b.height > 20 && self.window && asked < 3) {
             if (++asked > 1) gPlain = b.height;         // no bastó medirla sola: altura fija
@@ -641,10 +679,11 @@ static UIViewController *AZAHost(UIView *v) {
     bar.hidden = NO;
     UIEdgeInsets in = self.safeAreaInsets;
     bar.frame = CGRectMake(12 + in.left, 4, b.width - 24 - in.left - in.right, AZAPanelH());
-    // Los filtros, a su tamaño de siempre, debajo del panel
-    UIView *c = self.contentView;
-    CGRect f = CGRectMake(c.frame.origin.x, extra, c.frame.size.width, b.height - extra);
-    if (!CGRectEqualToRect(c.frame, f)) { c.frame = f; [c layoutIfNeeded]; }
+    if (held) return;
+    // Plan B: los filtros quedan centrados en toda la fila; bajarlos la mitad del hueco
+    UIView *chips = AZAIvar(self, "chipGroup", UIView.class);
+    CGAffineTransform down = CGAffineTransformMakeTranslation(0, extra / 2);
+    if (chips && !CGAffineTransformEqualToTransform(chips.transform, down)) chips.transform = down;
 }
 %end
 
