@@ -73,6 +73,7 @@ static BOOL AZAHasSettingsLabel(UIView *v) {
 @interface UIWindow (AZA)
 - (void)azaAddButton;
 - (void)azaTap;
+- (void)azaDrag:(UIPanGestureRecognizer *)g;
 @end
 
 %hook UIWindow
@@ -96,7 +97,25 @@ static BOOL AZAHasSettingsLabel(UIView *v) {
     [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
     [b addTarget:self action:@selector(azaTap) forControlEvents:UIControlEventTouchUpInside];
+    // Se puede arrastrar a donde no estorbe; se guarda el lugar
+    NSString *spot = [[NSUserDefaults standardUserDefaults] stringForKey:@"aza_aw_spot"];
+    CGPoint p = spot ? CGPointFromString(spot) : CGPointZero;
+    if (p.x > 0 && p.y > 0) b.center = CGPointMake(MIN(p.x, self.bounds.size.width - 25), MIN(p.y, self.bounds.size.height - 60));
+    [b addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(azaDrag:)]];
     [self addSubview:b];
+}
+%new
+- (void)azaDrag:(UIPanGestureRecognizer *)g {
+    UIView *b = g.view;
+    CGPoint d = [g translationInView:self];
+    [g setTranslation:CGPointZero inView:self];
+    CGSize s = self.bounds.size;
+    CGPoint c = CGPointMake(MAX(25, MIN(b.center.x + d.x, s.width - 25)), MAX(70, MIN(b.center.y + d.y, s.height - 60)));
+    b.center = c;
+    if (g.state != UIGestureRecognizerStateEnded && g.state != UIGestureRecognizerStateCancelled) return;
+    c.x = c.x < s.width / 2 ? 36 : s.width - 36;            // queda pegado a la orilla más cercana
+    [UIView animateWithDuration:0.2 animations:^{ b.center = c; }];
+    [[NSUserDefaults standardUserDefaults] setObject:NSStringFromCGPoint(c) forKey:@"aza_aw_spot"];
 }
 %new
 - (void)azaTap { AZAOpenSettings(); }

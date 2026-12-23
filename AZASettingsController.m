@@ -178,7 +178,7 @@ static NSString *AZAIconFor(NSString *key) {
             // Estados
             @"status_stealth": @"eye.slash", @"status_download": @"arrow.down.circle",
             @"status_keep": @"clock.arrow.circlepath", @"status_ring": @"circle.circle",
-            @"status_grid": @"square.grid.3x3", @"status_tray": @"rectangle.topthird.inset.filled",
+            @"status_grid": @"square.grid.3x3", @"status_tray": @"rectangle.topthird.inset.filled", @"status_tray_top": @"arrow.up.square",
             // Mensajes
             @"anti_revoke": @"trash.slash", @"view_once": @"1.circle",
             @"hide_forwarded": @"arrowshape.turn.up.right", @"forward_no_label": @"paperplane", @"confirm_call": @"phone",
@@ -249,6 +249,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Anillo de estado", @"Status ring"), nil, @"status_ring", NO),
             T(L(@"Novedades en cuadrícula", @"Status grid"), L(@"Tarjetas de tres en tres, hacia abajo", @"Cards in rows of three"), @"status_grid", NO),
             T(L(@"Estados arriba en Chats", @"Status above Chats"), L(@"Tarjetas debajo del buscador", @"Cards below the search bar"), @"status_tray", NO),
+            T(L(@"Ponerlos arriba del buscador", @"Put them above the search bar"), L(@"Cuadritos pequeños, junto al título", @"Small cards, next to the title"), @"status_tray_top", NO),
         ]),
         S(L(@"Mensajes", @"Messages"), @"message", @[
             T(L(@"Ver mensajes eliminados", @"See deleted messages"), nil, @"anti_revoke", NO),
@@ -505,6 +506,10 @@ static NSDate *gDeclinedAt = nil;
     if ([row.key isEqualToString:@"status_grid"]) {
         [self alert:nil message:[AZATheme t:@"Cierra WhatsApp por completo y vuelve a abrirlo para ver el cambio en Novedades."
                                          en:@"Fully close WhatsApp and open it again to see the change in Updates."]];
+    }
+    if ([row.key isEqualToString:@"status_tray_top"]) {
+        [self alert:nil message:[AZATheme t:@"Cierra WhatsApp por completo y vuelve a abrirlo para ver el cambio en Chats. Debe estar prendido \"Estados arriba en Chats\"."
+                                         en:@"Fully close WhatsApp and open it again to see the change in Chats. \"Status above Chats\" must be on."]];
     }
     // WhatsApp solo entrega el "en línea" de otros a quien también muestra el suyo
     if (sw.on && [@[@"online_ring", @"hide_online", @"ghost_mode"] containsObject:row.key]

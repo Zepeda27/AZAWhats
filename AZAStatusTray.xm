@@ -17,6 +17,8 @@
 //
 //   Lugar:  fila de filtros de WAChatListViewController (sección 3, fila 0):
 //           se hace más alta y el panel va en el espacio nuevo de arriba.
+//           Ojo: esa fila responde UITableViewAutomaticDimension (se mide sola),
+//           así que el espacio se suma en la medida de la celda, no en la tabla.
 //   Datos:  userContext.statusStorage  -> WAStatusInfoModel por contacto
 //   Abrir:  statusViewerViewControllerProvider (el visor normal de WhatsApp)
 // =====================================================================
@@ -85,7 +87,7 @@ static const CGFloat kCardW = 84, kCardH = 130, kPad = 9;
 static NSString *const kFold = @"status_tray_folded";
 
 static BOOL AZAFolded(void) { return [NSUserDefaults.standardUserDefaults boolForKey:kFold]; }
-static BOOL AZATrayOn(void) { return AZAPrefOn(@"status_tray"); }
+static BOOL AZATrayOn(void) { return AZAPrefOn(@"status_tray") && !AZAPrefOn(@"status_tray_top"); }
 static CGFloat AZAPanelH(void) { return AZAFolded() ? 40 : kCardH + 2 * kPad; }
 static CGFloat AZAExtra(void) { return AZAPanelH() + 12; }          // 4 arriba, 8 abajo
 
@@ -572,6 +574,7 @@ static void AZAShow(void) { for (AZAStoryBar *b in gBars.allObjects) [b refresh]
 #pragma mark - Lugar en la lista
 
 static char kBar;
+static CGFloat gPlain = 0;            // alto normal de los filtros, si hay que fijarlo a mano
 @interface WAChatListTableViewCellChipButtons : UITableViewCell
 @end
 @interface WAChatListViewController : UIViewController
@@ -586,7 +589,8 @@ static UIViewController *AZAHost(UIView *v) {
 %hook WAChatListViewController
 - (double)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
     double h = %orig;
-    if (h > 1 && AZATrayOn() && [ip isEqual:[(id)self indexPathForFiltersRow]]) h += AZAExtra();
+    // Automática: la mide la celda (abajo). Con altura fija, sumarla aquí.
+    if ((h > 1 || gPlain > 1) && AZATrayOn() && [ip isEqual:[(id)self indexPathForFiltersRow]]) return MAX(h, gPlain) + AZAExtra();
     return h;
 }
 - (void)viewDidAppear:(BOOL)animated {
@@ -596,13 +600,31 @@ static UIViewController *AZAHost(UIView *v) {
 %end
 
 %hook WAChatListTableViewCellChipButtons
+- (CGSize)systemLayoutSizeFittingSize:(CGSize)t withHorizontalFittingPriority:(UILayoutPriority)hp verticalFittingPriority:(UILayoutPriority)vp {
+    CGSize s = %orig;
+    if (!AZATrayOn() || s.height < 1) return s;         // sin alto = filtros escondidos
+    s.height += AZAExtra();
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ AZALog(@"🟩 estados en Chats: la fila de filtros mide %.0f con el panel", s.height); });
+    return s;
+}
 - (void)layoutSubviews {
     %orig;
     AZAStoryBar *bar = objc_getAssociatedObject(self, &kBar);
     CGFloat extra = AZAExtra();
     CGSize b = self.bounds.size;
     UIViewController *host = AZATrayOn() && b.height > extra + 20 && b.width > 200 ? AZAHost(self) : nil;
-    if (!host) { bar.hidden = YES; return; }
+    if (!host) {
+        bar.hidden = YES;
+        static int asked = 0;
+        if (!bar && AZATrayOn() && b.height > 20 && self.window && asked < 3) {
+            if (++asked > 1) gPlain = b.height;         // no bastó medirla sola: altura fija
+            UIViewController *vc = AZAHost(self);
+            AZALog(@"🟩 estados en Chats: fila sin espacio (%.0f), se vuelve a medir", b.height);
+            dispatch_async(dispatch_get_main_queue(), ^{ if (OK(vc, reloadFiltersRowIfPresent)) [(id)vc reloadFiltersRowIfPresent]; });
+        }
+        return;
+    }
     if (!bar) {
         AZABootMark();
         bar = [[AZAStoryBar alloc] initWithFrame:CGRectZero];
@@ -679,7 +701,7 @@ static void AZAReloadRow(void) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), look);
     }];
     [nc addObserverForName:kAZAPrefChanged object:nil queue:nil usingBlock:^(NSNotification *n) {
-        if ([n.object isEqual:@"status_tray"]) dispatch_async(dispatch_get_main_queue(), ^{ AZAReloadRow(); });
+        if ([n.object isEqual:@"status_tray"] || [n.object isEqual:@"status_tray_top"]) dispatch_async(dispatch_get_main_queue(), ^{ AZAReloadRow(); });
         if ([n.object isEqual:@"square_avatars"]) dispatch_async(dispatch_get_main_queue(), ^{ AZAShow(); });
     }];
 }

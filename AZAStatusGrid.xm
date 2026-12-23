@@ -119,7 +119,8 @@ static BOOL AZAGridFor(UIView *cell) {
         AZALog(@"🔲 cuadrícula: celda de estados en %@", yes ? @"Novedades" : @"otra pantalla (no se toca)");
         return yes;
     }
-    return YES;                                             // aún fuera de pantalla: lo normal es Novedades
+    // Aún fuera de pantalla: solo Novedades usa esta celda, salvo con la fila arriba del buscador
+    return !(AZAPrefOn(@"status_tray") && AZAPrefOn(@"status_tray_top"));
 }
 
 static void AZARefreshTable(UIView *cell) {
