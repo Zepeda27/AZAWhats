@@ -10,8 +10,7 @@ static inline NSArray<NSString *> *AZAPendingKeys(void) {
             @"auto_reply",
             @"self_destruct",
             @"chat_bubble", @"emergency_wipe",
-            @"fake_location",
-            @"fake_route", @"saved_locations", @"location_history", @"fake_contact",
+            @"fake_contact",
             @"background_mode",
     ];
 }

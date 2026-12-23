@@ -22,6 +22,7 @@
 #import "AZAIntruder.h"
 #import "AZACapsule.h"
 #import "AZAWaiting.h"
+#import "AZAPlaces.h"
 #import <objc/message.h>
 
 // Tipos de fila
@@ -219,7 +220,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"nav_bar": @"squares.below.rectangle", @"toggleLanguage": @"character.bubble",
             @"block_ads": @"nosign", @"square_avatars": @"person.crop.square", @"aw_tab": @"dock.rectangle",
             // Ubicación
-            @"fake_location": @"mappin.and.ellipse", @"fake_route": @"location.north.line",
+            @"fake_location": @"mappin.and.ellipse", @"fake_route": @"location.north.line", @"fake_place": @"map", @"route_edit": @"arrow.triangle.turn.up.right.diamond",
             @"saved_locations": @"bookmark", @"location_history": @"clock.arrow.circlepath",
             // Contactos
             @"fake_contact": @"person.crop.circle.badge.questionmark", @"online_ring": @"person.crop.circle.badge.checkmark",
@@ -316,8 +317,10 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Idioma: ", @"Language: "), @"toggleLanguage"),
         ]),
         S(L(@"Ubicación", @"Location"), @"location", @[
-            T(L(@"Ubicación falsa fija", @"Fixed fake location"), nil, @"fake_location", NO),
-            T(L(@"Ruta falsa en tiempo real", @"Live fake route"), nil, @"fake_route", NO),
+            T(L(@"Ubicación falsa fija", @"Fixed fake location"), AZAFakeState(@"fake_location"), @"fake_location", NO),
+            B(L(@"Elegir el lugar", @"Choose the place"), @"fake_place"),
+            T(L(@"Ruta falsa en tiempo real", @"Live fake route"), AZAFakeState(@"fake_route"), @"fake_route", NO),
+            B(L(@"Elegir la ruta", @"Choose the route"), @"route_edit"),
             B(L(@"Ubicaciones guardadas", @"Saved locations"), @"saved_locations"),
             B(L(@"Historial de ubicaciones", @"Location history"), @"location_history"),
         ]),
@@ -507,6 +510,18 @@ static NSDate *gDeclinedAt = nil;
             message:[AZATheme t:@"Mientras esté prendido, cada llamada se graba sola y queda en \"Llamadas grabadas\".\n\nAl empezar, y luego cada 15 segundos, suena un pitido suave que también oye la otra persona. En algunos lugares la ley pide además avisar de palabra."
                              en:@"While this is on, every call is recorded and saved in \"Recorded calls\".\n\nAt the start, and then every 15 seconds, a soft beep plays that the other person hears too. In some places the law also requires telling them."]];
     }
+    if (sw.on && [@[@"fake_location", @"fake_route"] containsObject:row.key]) {
+        BOOL route = [row.key isEqualToString:@"fake_route"], ready = AZAFakeReady(row.key);
+        if (ready) {                                              // una apaga a la otra
+            [[NSUserDefaults standardUserDefaults] setBool:NO forKey:route ? @"fake_location" : @"fake_route"];
+            if (route) AZAFakeRestart();
+            [[NSNotificationCenter defaultCenter] postNotificationName:kAZAPrefChanged object:row.key];
+        } else {                                                  // primero hay que elegir; ahí mismo se prende
+            [[NSUserDefaults standardUserDefaults] setBool:NO forKey:row.key];
+            [self azaPush:route ? [AZARouteController new] : AZAFakePlaceScreen()];
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self buildModel]; [self.tableView reloadData]; });
+    }
     if (sw.on && [row.key isEqualToString:@"intruder_photo"]) {
         AZAIntruderAsk(^(BOOL ok) {
             if (!ok) {
@@ -594,6 +609,10 @@ static NSDate *gDeclinedAt = nil;
 - (void)waiting      { [self azaPush:[AZAWaitingController new]]; }
 - (void)time_capsule { [self azaPush:[AZACapsulesController new]]; }
 - (void)intruder_list { [self azaPush:AZAIntruderGallery()]; }
+- (void)fake_place   { [self azaPush:AZAFakePlaceScreen()]; }
+- (void)route_edit   { [self azaPush:[AZARouteController new]]; }
+- (void)saved_locations { [self azaPush:[AZASavedPlacesController new]]; }
+- (void)location_history { [self azaPush:[AZAPlaceHistoryController new]]; }
 - (void)nav_bar      { [self azaPush:[AZATabsController new]]; }
 - (void)status_saved { [self azaPush:[AZAStatusVaultController new]]; }
 - (void)calls_list   { [self azaPush:[AZACallsController new]]; }
