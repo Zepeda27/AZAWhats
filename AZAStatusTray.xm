@@ -436,6 +436,19 @@ static void AZALoad(id ctx) {
 
 #pragma mark - Panel
 
+// WhatsApp siempre abre los estados con alguien encargado de cerrarlos (así lo hacen su fila de Chats
+// y Novedades). Sin nadie, usa otro camino. Aquí se cierra una sola vez y nunca si ya está cerrado.
+@interface AZACloser : NSObject
+@end
+@implementation AZACloser
++ (instancetype)shared { static AZACloser *x; static dispatch_once_t o; dispatch_once(&o, ^{ x = [self new]; }); return x; }
+- (void)dismissStatusViewerViewController:(UIViewController *)shown presentingViewController:(UIViewController *)by withGesture:(id)g completion:(void (^)(void))done {
+    UIViewController *from = shown.presentingViewController;
+    if (!from || shown.isBeingDismissed) { if (done) done(); return; }
+    [from dismissViewControllerAnimated:YES completion:done];
+}
+@end
+
 @interface AZAStoryBar : UIView
 @property (nonatomic, weak) UIViewController *host;
 - (void)refresh;
@@ -564,13 +577,12 @@ static void AZALoad(id ctx) {
     if (![list containsObject:s.info]) [list insertObject:s.info atIndex:0];
     @try {
         // Origen 3 + avanzar solo = "estados en Chats": al acabar el último, WhatsApp intenta meter ahí un
-        // anuncio que prepara su propia fila de Chats. Con la nuestra no está preparado y se cerraba.
-        // disableAds es lo que usa WhatsApp al abrir estados desde pantallas que no llevan anuncios.
+        // anuncio que prepara su propia fila de Chats, no la nuestra. disableAds lo evita.
         UIViewController *v = OK(maker, newStatusViewerViewControllerWithStatus:initialStatusInfo:statusInfoItems:chainedStatusInfoItems:autoAdvanceChatSession:from:disableAds:delegate:)
             ? [maker newStatusViewerViewControllerWithStatus:nil initialStatusInfo:s.info statusInfoItems:list
-                chainedStatusInfoItems:nil autoAdvanceChatSession:list.count > 1 from:3 disableAds:YES delegate:nil]
+                chainedStatusInfoItems:nil autoAdvanceChatSession:list.count > 1 from:3 disableAds:YES delegate:AZACloser.shared]
             : [maker newStatusViewerViewControllerWithStatus:nil initialStatusInfo:s.info statusInfoItems:@[s.info]
-                chainedStatusInfoItems:nil autoAdvanceChatSession:NO from:3 delegate:nil];
+                chainedStatusInfoItems:nil autoAdvanceChatSession:NO from:3 delegate:AZACloser.shared];
         UIViewController *nav = v ? [nf createWithRootViewController:v] : nil;
         if (!nav) return;
         nav.modalPresentationStyle = UIModalPresentationFullScreen;

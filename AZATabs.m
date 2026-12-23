@@ -44,14 +44,14 @@ static BOOL gQuiet;                              // cambios nuestros: que los ga
 static void AZARun(NSString *key);
 extern void AZAOpenSettings(void);               // Tweak.x
 extern void AZAFloatHiddenBy(int who, BOOL hide);
-static NSString *const kMenu = @"aza.menu";      // los ajustes de AZAWhats: solo las letras AW
+static NSString *const kMenu = @"aza.menu";      // los ajustes de AZAWhats
 static BOOL gMenuIn;
 BOOL AZAMenuInBar(void) { return gMenuIn; }
 
 #pragma mark - Accesos directos
 
 static NSArray<NSArray<NSString *> *> *AZAShortcuts(void) {      // llave, nombre en la barra, nombre completo, icono
-    return @[@[kMenu, @" ", T(@"Ajustes de AZAWhats", @"AZAWhats settings"), @"AW"],
+    return @[@[kMenu, @"AZAWhats", T(@"Ajustes de AZAWhats", @"AZAWhats settings"), @"AW"],
              @[@"aza.archived", T(@"Archivados", @"Archived"), T(@"Chats archivados", @"Archived chats"), @"archivebox"],
              @[@"aza.notes", T(@"Pendientes", @"To-dos"), T(@"Mis pendientes", @"My to-dos"), @"checklist"],
              @[@"aza.status", T(@"Guardados", @"Saved"), T(@"Estados guardados", @"Saved status"), @"photo.on.rectangle.angled"],
@@ -61,17 +61,38 @@ static NSArray<NSString *> *AZAShortcut(NSString *key) {
     for (NSArray *s in AZAShortcuts()) if ([s[0] isEqual:key]) return s;
     return nil;
 }
-// Las letras van más abajo del centro de la imagen: el icono se dibuja 7 puntos arriba, para el nombre, y este no lleva
-static UIImage *AZALetters(BOOL named) {
-    UIFont *f = [UIFont systemFontOfSize:21 weight:UIFontWeightHeavy];
-    NSDictionary *how = @{ NSFontAttributeName: f, NSForegroundColorAttributeName: UIColor.blackColor };
-    CGFloat w = ceil([@"AW" sizeWithAttributes:how].width);
-    UIImage *i = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(w, 30)] imageWithActions:^(UIGraphicsImageRendererContext *c) {
-        [@"AW" drawAtPoint:CGPointMake(0, (named ? 22 : 15) + f.capHeight / 2 - f.ascender) withAttributes:how];
+// AW con el engranaje atrás. Dibujado a mano: con texto saldría en la letra que la persona tenga puesta.
+// Es de un solo color (la barra lo pinta como los demás); el engranaje va más tenue.
+static UIImage *AZAGearAW(void) {
+    CGSize box = CGSizeMake(32, 30);
+    UIImage *i = [[[UIGraphicsImageRenderer alloc] initWithSize:box] imageWithActions:^(UIGraphicsImageRendererContext *c) {
+        const int teeth = 12;
+        const CGFloat cx = box.width / 2, cy = box.height / 2, out = 14.6, in = 12.1, step = 2 * M_PI / teeth;
+        UIBezierPath *gear = [UIBezierPath bezierPath];
+        for (int k = 0; k < teeth * 4; k++) {
+            const CGFloat turn[4] = { -0.30, -0.20, 0.20, 0.30 };
+            CGFloat t = step * (k / 4) - M_PI_2 + step * turn[k % 4], r = k % 4 == 1 || k % 4 == 2 ? out : in;
+            CGPoint p = CGPointMake(cx + r * cos(t), cy + r * sin(t));
+            if (k) [gear addLineToPoint:p]; else [gear moveToPoint:p];
+        }
+        [gear closePath];
+        [[UIColor colorWithWhite:0 alpha:0.42] setFill];
+        [gear fill];
+        const CGFloat w = 20, h = 8.6, x = cx - w / 2, y = cy - h / 2, a = w * 0.42, b = w * 0.52, q = x + w - b;
+        UIBezierPath *aw = [UIBezierPath bezierPath];
+        [aw moveToPoint:CGPointMake(x, y + h)]; [aw addLineToPoint:CGPointMake(x + a / 2, y)]; [aw addLineToPoint:CGPointMake(x + a, y + h)];
+        [aw moveToPoint:CGPointMake(x + a * 0.19, y + h * 0.68)]; [aw addLineToPoint:CGPointMake(x + a * 0.81, y + h * 0.68)];
+        [aw moveToPoint:CGPointMake(q, y)]; [aw addLineToPoint:CGPointMake(q + b * 0.25, y + h)]; [aw addLineToPoint:CGPointMake(q + b * 0.5, y + h * 0.18)];
+        [aw addLineToPoint:CGPointMake(q + b * 0.75, y + h)]; [aw addLineToPoint:CGPointMake(q + b, y)];
+        aw.lineWidth = 2.5; aw.lineCapStyle = kCGLineCapRound; aw.lineJoinStyle = kCGLineJoinRound;
+        CGContextSetBlendMode(c.CGContext, kCGBlendModeCopy);     // que no se sume al engranaje
+        [UIColor.blackColor setStroke];
+        [aw stroke];
     }];
     return [i imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 static UIImage *AZASymbolImage(NSString *name) {
+    if ([name isEqual:@"AW"]) return AZAGearAW();
     return [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]] ?: [UIImage systemImageNamed:@"square"];
 }
 
@@ -96,7 +117,7 @@ static UIViewController *AZAStub(NSString *key) {
         v.key = key;
         BOOL named = NO;                         // si WhatsApp no pone nombres en la barra, estas tampoco
         for (UIViewController *x in gAll) named |= x.tabBarItem.title.length > 0;
-        v.tabBarItem = [[UITabBarItem alloc] initWithTitle:named ? s[1] : nil image:[key isEqual:kMenu] ? AZALetters(named) : AZASymbolImage(s[3]) selectedImage:nil];
+        v.tabBarItem = [[UITabBarItem alloc] initWithTitle:named ? s[1] : nil image:AZASymbolImage(s[3]) selectedImage:nil];
         v.tabBarItem.accessibilityLabel = s[2];
         gStubs[key] = v;
     }
@@ -382,14 +403,6 @@ static BOOL AZAFlat(UIImage *img) {
     return i.title.length ? i.title : i.accessibilityLabel.length ? i.accessibilityLabel : k;
 }
 - (UIView *)picture:(NSString *)k size:(CGFloat)size color:(UIColor *)color {
-    if ([k isEqual:kMenu]) {
-        UILabel *l = AZAText(@"AW", size * 0.62, UIFontWeightHeavy, color);
-        l.numberOfLines = 1; l.textAlignment = NSTextAlignmentCenter; l.adjustsFontSizeToFitWidth = YES;
-        NSLayoutConstraint *high = [l.heightAnchor constraintEqualToConstant:size];
-        high.priority = 700;                     // en la vista previa llena todo el alto y queda centrado
-        [NSLayoutConstraint activateConstraints:@[[l.widthAnchor constraintEqualToConstant:size + 4], high]];
-        return l;
-    }
     NSArray<NSString *> *s = AZAShortcut(k);
     UITabBarItem *i = [self tab:k].tabBarItem;
     UIImage *img = s ? AZASymbolImage(s[3]) : i.image ?: i.selectedImage ?: AZASymbolImage(@"square");
@@ -438,7 +451,7 @@ static BOOL AZAFlat(UIImage *img) {
         UIColor *c = sel ? [AZATheme accent] : UIColor.labelColor;
         UILabel *n = AZAText([self name:k full:NO], 10, UIFontWeightSemibold, c);
         n.numberOfLines = 1; n.textAlignment = NSTextAlignmentCenter; n.adjustsFontSizeToFitWidth = YES; n.minimumScaleFactor = 0.7;
-        UIStackView *v = AZAStack(UILayoutConstraintAxisVertical, 3, [k isEqual:kMenu] ? @[[self picture:k size:32 color:c]] : @[[self picture:k size:24 color:c], n]);
+        UIStackView *v = AZAStack(UILayoutConstraintAxisVertical, 3, @[[self picture:k size:24 color:c], n]);
         v.alignment = UIStackViewAlignmentCenter;
         v.layoutMargins = UIEdgeInsetsMake(5, 2, 4, 2); v.layoutMarginsRelativeArrangement = YES;
         if (sel) { v.backgroundColor = [UIColor.labelColor colorWithAlphaComponent:0.10]; v.layer.cornerRadius = 25; }
@@ -466,7 +479,7 @@ static BOOL AZAFlat(UIImage *img) {
     NSString *k = (on ? _on : _off)[ip.row], *info = nil;
     BOOL chats = [self isChats:k], quick = AZAShortcut(k) != nil;
     if (chats) info = T(@"Siempre está", @"Always there");
-    else if ([k isEqual:kMenu]) info = on ? T(@"El botón flotante queda escondido", @"The floating button is hidden") : T(@"Solo las letras AW. Quita el botón flotante", @"Just the letters AW. Hides the floating button");
+    else if ([k isEqual:kMenu]) info = on ? T(@"El botón flotante queda escondido", @"The floating button is hidden") : T(@"Al ponerlo se quita el botón flotante", @"Hides the floating button");
     else if (quick) info = T(@"Acceso directo", @"Shortcut");
     else if (!on) info = T(@"Toca para abrirla", @"Tap to open it");
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];

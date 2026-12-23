@@ -11,7 +11,7 @@ static inline NSArray<NSString *> *AZAPendingKeys(void) {
             @"translator", @"time_capsule", @"chat_stats", @"search_by_date", @"self_destruct",
             @"audio_speed", @"file_viewer", @"transcribe_audio", @"pip_video",
             @"chat_bubble", @"intruder_photo", @"emergency_wipe",
-            @"theme_per_chat", @"sounds", @"block_ads", @"fake_location",
+            @"theme_per_chat", @"sounds", @"fake_location",
             @"fake_route", @"saved_locations", @"location_history", @"fake_contact",
             @"background_mode",
     ];

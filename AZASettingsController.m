@@ -248,6 +248,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Descargar estados", @"Download status"), L(@"Con la flecha que sale al ver un estado", @"With the arrow shown while viewing a status"), @"status_download", NO),
             T(L(@"Guardar estados vencidos", @"Keep expired status"), L(@"Guarda solo cada estado que ves", @"Automatically keeps each status you view"), @"status_keep", NO),
             B(L(@"Estados guardados", @"Saved status"), @"status_saved"),
+            T(L(@"Bloquear anuncios de Meta", @"Block Meta ads"), L(@"En estados y canales", @"In status and channels"), @"block_ads", NO),
             T(L(@"Aro de vidrio", @"Glass ring"), L(@"En las fotos y en las tarjetas de estados", @"On photos and status cards"), @"status_ring", NO),
             T(L(@"Canales apilados", @"Stacked channels"), L(@"Con un botón para desplegarlos", @"With a button to expand them"), @"channels_stack", NO),
             T(L(@"Novedades en cuadrícula", @"Status grid"), L(@"Tarjetas de tres en tres, hacia abajo", @"Cards in rows of three"), @"status_grid", NO),
@@ -306,7 +307,6 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Sonidos", @"Sounds"), @"sounds"),
             B(L(@"Icono de la app", @"App icon"), @"app_icon"),
             B(L(@"Idioma: ", @"Language: "), @"toggleLanguage"),
-            T(L(@"Bloquear anuncios de Meta", @"Block Meta ads"), nil, @"block_ads", NO),
         ]),
         S(L(@"Ubicación", @"Location"), @"location", @[
             T(L(@"Ubicación falsa fija", @"Fixed fake location"), nil, @"fake_location", NO),

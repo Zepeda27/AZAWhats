@@ -73,7 +73,37 @@ static BOOL AZAIsMediaPath(NSString *p) {
     return [exts containsObject:e];
 }
 
-// ---------- (1) Escanear el grafo del objeto buscando un archivo real ----------
+// ---------- (1) El archivo del estado, preguntándolo directo ----------
+@interface NSObject (AZAStatusFile)
+- (id)statusModel;                       // WAStatusItem -> WAStatus / WAStatusMessageItem
+- (NSURL *)mediaFilePathURL;             // ruta completa
+- (NSString *)mediaPath;
+- (id)currentStatusItem;
+@end
+static NSString *AZAStatusFile(id item) {
+    id m = [item respondsToSelector:@selector(statusModel)] ? [item statusModel] : nil;
+    NSString *p = nil;
+    if ([m respondsToSelector:@selector(mediaFilePathURL)]) {
+        NSURL *u = [m mediaFilePathURL];
+        if ([u isKindOfClass:NSURL.class] && u.isFileURL) p = u.path;
+    }
+    if (!p && [m respondsToSelector:@selector(mediaPath)]) p = [m mediaPath];
+    return AZAIsMediaPath(p) && [NSFileManager.defaultManager fileExistsAtPath:p] ? p : nil;
+}
+
+// ---------- (1b) Buscar un archivo dentro de un mensaje de "ver una vez" ----------
+// Antes leía TODAS las propiedades, y muchas de WhatsApp hacen cosas al leerlas (o cierran la
+// app si no es el momento). Ahora solo las que suenan a archivo o a contenido multimedia.
+static BOOL AZAReadable(objc_property_t prop, BOOL *text) {
+    const char *at = property_getAttributes(prop), *nm = property_getName(prop);
+    if (!at || !nm || at[0] != 'T' || at[1] != '@' || strstr(at, ",W")) return NO;       // solo objetos, y no los débiles
+    NSString *n = @(nm).lowercaseString;
+    *text = strstr(at, "\"NSString\"") || strstr(at, "\"NSURL\"");
+    if (*text) return [n containsString:@"path"] || [n containsString:@"url"] || [n containsString:@"file"];
+    for (NSString *no in @[@"context", @"manager", @"storage", @"session", @"delegate", @"controller", @"section", @"provider", @"store", @"service", @"view", @"observer", @"parent", @"group", @"chat", @"load", @"quoted"])
+        if ([n containsString:no]) return NO;
+    return [n containsString:@"media"] || [n containsString:@"item"] || [n containsString:@"image"] || [n containsString:@"video"] || [n containsString:@"content"];
+}
 static NSString *AZAScan(id obj, int depth, NSMutableSet *seen, int *budget) {
     if (!obj || depth < 0 || *budget <= 0) return nil;
     (*budget)--;
@@ -97,17 +127,17 @@ static NSString *AZAScan(id obj, int depth, NSMutableSet *seen, int *budget) {
     [seen addObject:k];
 
     Class c = object_getClass(obj);
-    while (c && c != [NSObject class]) {
+    while (c && c != [NSObject class] && c != NSClassFromString(@"NSManagedObject")) {
         unsigned int n = 0;
         objc_property_t *props = class_copyPropertyList(c, &n);
         for (unsigned int i = 0; i < n && *budget > 0; i++) {
+            BOOL text = NO;
+            if (!AZAReadable(props[i], &text)) continue;
             NSString *name = [NSString stringWithUTF8String:property_getName(props[i])];
             id val = nil;
             @try { val = [obj valueForKey:name]; } @catch (__unused NSException *e) { val = nil; }
-            if (val) {
-                NSString *found = AZAScan(val, depth - 1, seen, budget);
-                if (found) { free(props); return found; }
-            }
+            NSString *found = val ? AZAScan(val, text ? 0 : depth - 1, seen, budget) : nil;
+            if (found) { free(props); return found; }
         }
         free(props);
         c = class_getSuperclass(c);
@@ -164,11 +194,18 @@ static UIImage *AZAForegroundImage(UIView *root) {
 @interface WAViewOnceMessageViewController : UIViewController
 @end
 
+// Para el registro: en qué momento estaba si WhatsApp se cierra
+static BOOL gClosing;
+static void AZAWatching(void) { if (!gClosing) AZAStep("viendo un estado"); }
+
 %hook WAStatusViewerViewController
 
 - (void)viewDidAppear:(BOOL)animated {
+    gClosing = NO;
+    AZAStep("abrir los estados");
     %orig;
     [self azaAutoKeep];   // guardar estados vencidos (si está prendido)
+    AZAWatching();
     if (!AZAOn(@"status_download")) return;
     if ([self.view viewWithTag:kAZASaveBtnTag]) return;
 
@@ -190,17 +227,10 @@ static UIImage *AZAForegroundImage(UIView *root) {
 // Devuelve la ruta guardada; nil si no se encontró nada.
 %new
 - (NSString *)azaKeepShown:(BOOL)automatic {
-    id item = nil;
-    @try { item = [self valueForKey:@"currentStatusItem"]; } @catch (__unused NSException *e) {}
-    if (!item) { @try { item = [self valueForKey:@"displayedStatus"]; } @catch (__unused NSException *e) {} }
-
-    // (1) Archivo real del estado (mejor calidad: original)
-    if (item) {
-        int budget = 600;
-        NSString *path = AZAScan(item, 4, [NSMutableSet set], &budget);
-        NSString *kept = path ? [AZAVault keepStatusFile:path] : nil;
-        if (kept) return kept;
-    }
+    id item = [self respondsToSelector:@selector(currentStatusItem)] ? [self currentStatusItem] : nil;
+    // (1) Archivo del estado (mejor calidad: original)
+    NSString *path = AZAStatusFile(item), *file = path ? [AZAVault keepStatusFile:path] : nil;
+    if (file) return file;
     // (2) Video que está reproduciendo
     AVAsset *asset = AZAPlayerInLayer(self.view.layer).currentItem.asset;
     if ([asset isKindOfClass:[AVURLAsset class]]) {
@@ -234,8 +264,28 @@ static UIImage *AZAForegroundImage(UIView *root) {
 
 // Cuando cambia el estado mostrado (al deslizar), guardar también.
 - (void)didChangeItem {
+    AZAStep("cambio de estado");
     %orig;
+    AZAStep("guardar copia del estado");
     [self azaAutoKeep];
+    AZAWatching();
+}
+
+// Pasar a otro contacto, o terminar si era el último
+- (void)showNextSectionWithCause:(NSUInteger)cause animated:(BOOL)animated {
+    AZAStep("pasar al siguiente contacto o terminar");
+    %orig;
+    AZAWatching();
+}
+- (void)dismissFromUserInteraction:(BOOL)user completion:(id)done {
+    gClosing = YES;
+    AZAStep("cerrar los estados");
+    %orig;
+}
+- (void)viewDidDisappear:(BOOL)animated {
+    %orig;
+    AZAStep("justo después de cerrar los estados");
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ AZAStep(NULL); });
 }
 
 %end

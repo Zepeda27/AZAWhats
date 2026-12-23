@@ -18,7 +18,7 @@
 
 enum { kImages = 3, kFrames = 40 };                    // WhatsApp, SharedModules, AZAWhats
 static uintptr_t gFrom[kImages], gTo[kImages];
-static char gPath[1024];
+static char gPath[1024], gStepPath[1024];
 static const int kSignals[] = { SIGTRAP, SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGFPE };
 static struct sigaction gOld[32];
 static NSUncaughtExceptionHandler *gNext;
@@ -108,6 +108,15 @@ static void AZAWatch(void) {
     for (size_t i = 0; i < sizeof(kSignals) / sizeof(*kSignals); i++) sigaction(kSignals[i], &a, &gOld[kSignals[i]]);
 }
 
+void AZAStep(const char *what) {
+    static const char *now;
+    if (!gStepPath[0] || now == what || (now && what && !strcmp(now, what))) return;
+    now = what;
+    if (!what) { unlink(gStepPath); return; }
+    int fd = open(gStepPath, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd >= 0) { AZAPut(fd, what); close(fd); }
+}
+
 __attribute__((constructor)) static void AZACrashLoad(void) {
     if ([NSBundle.mainBundle.bundlePath hasSuffix:@".appex"]) return;
     NSString *p = [AZALogPath().stringByDeletingLastPathComponent stringByAppendingPathComponent:@"AZAWhats-cierre.txt"];
@@ -118,6 +127,12 @@ __attribute__((constructor)) static void AZACrashLoad(void) {
         [NSFileManager.defaultManager removeItemAtPath:p error:nil];
         AZALog(@"💥 WhatsApp se cerró de golpe (%@): %@", when, [old substringToIndex:MIN(old.length, (NSUInteger)3000)]);
     }
+    NSString *q = [AZALogPath().stringByDeletingLastPathComponent stringByAppendingPathComponent:@"AZAWhats-paso.txt"];
+    strlcpy(gStepPath, q.fileSystemRepresentation, sizeof gStepPath);
+    NSString *step = [NSString stringWithContentsOfFile:q encoding:NSUTF8StringEncoding error:nil];
+    if (step.length) { unlink(gStepPath); AZALog(@"💥 la última vez WhatsApp se cerró al: %@", step); }
+    // Si la persona sale de WhatsApp o lo cierra a mano, no fue un error
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:nil usingBlock:^(NSNotification *n) { AZAStep(NULL); }];
     // Después de que WhatsApp ponga lo suyo
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ AZAWatch(); });
