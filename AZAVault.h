@@ -9,4 +9,5 @@
 
 // Galería de los estados guardados: ver, compartir, pasar a Fotos y borrar.
 @interface AZAStatusVaultController : UICollectionViewController
++ (instancetype)folder:(NSString *)folder title:(NSString *)title none:(NSString *)none;      // la misma, para otra carpeta y con la fecha a la vista
 @end

@@ -19,6 +19,9 @@
 #import "AZAChats.h"
 #import "AZAFiles.h"
 #import "AZASounds.h"
+#import "AZAIntruder.h"
+#import "AZACapsule.h"
+#import "AZAWaiting.h"
 #import <objc/message.h>
 
 // Tipos de fila
@@ -199,16 +202,15 @@ static NSString *AZAIconFor(NSString *key) {
             @"auto_reply": @"bubble.left.and.bubble.right",
             @"translator": @"globe", @"time_capsule": @"hourglass",
             @"unlimited_forward": @"arrow.up.right", @"chat_stats": @"chart.bar",
-            @"search_by_date": @"calendar.badge.clock", @"self_destruct": @"timer",
+            @"waiting": @"bubble.left.and.exclamationmark.bubble.right", @"self_destruct": @"timer",
             // Multimedia
-            @"always_hd": @"photo", @"send_original": @"doc.badge.arrow.up", @"audio_speed": @"gauge",
+            @"always_hd": @"photo", @"send_original": @"doc.badge.arrow.up",
             @"call_rec": @"recordingtape", @"calls_list": @"phone.circle", @"file_viewer": @"folder",
-            @"transcribe_audio": @"text.bubble", @"pip_video": @"pip",
             @"chat_bubble": @"bubble.left.circle",
             // Seguridad
             @"faceid": @"faceid", @"blur_on_exit": @"eye.slash.circle",
             @"block_screenshots": @"rectangle.slash", @"antidetect": @"shield.lefthalf.filled",
-            @"panic_gesture": @"exclamationmark.shield", @"intruder_photo": @"camera.viewfinder",
+            @"panic_gesture": @"exclamationmark.shield", @"intruder_photo": @"camera.viewfinder", @"intruder_list": @"person.crop.rectangle",
             @"emergency_wipe": @"trash.circle", @"hide_notif_content": @"bell.slash",
             // Apariencia
             @"fonts": @"textformat", @"text_size": @"textformat.size",
@@ -263,6 +265,8 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Ponerlos arriba del buscador", @"Put them above the search bar"), L(@"Cuadritos pequeños, junto al título", @"Small cards, next to the title"), @"status_tray_top", NO),
         ]),
         S(L(@"Mensajes", @"Messages"), @"message", @[
+            BS(L(@"Te esperan", @"Waiting for you"), L(@"A quién no le has contestado todavía", @"Who you haven't replied to yet"), @"waiting"),
+            BS(L(@"Cápsula del tiempo", @"Time capsule"), L(@"Escribe hoy un mensaje que se abre otro día", @"Write a message today that opens another day"), @"time_capsule"),
             T(L(@"Ver mensajes eliminados", @"See deleted messages"), nil, @"anti_revoke", NO),
             T(L(@"Guardar vistas una vez", @"Save view-once"), nil, @"view_once", NO),
             T(L(@"Ocultar \"Reenviado\"", @"Hide \"Forwarded\""), L(@"Solo en tu teléfono", @"Only on your phone"), @"hide_forwarded", NO),
@@ -276,21 +280,16 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Editar respuestas rápidas", @"Edit quick replies"), @"quick_list"),
             T(L(@"Respuestas automáticas", @"Auto replies"), nil, @"auto_reply", NO),
             T(L(@"Traductor en el chat (ES/EN)", @"In-chat translator (ES/EN)"), nil, @"translator", NO),
-            T(L(@"Cápsula del tiempo", @"Time capsule"), nil, @"time_capsule", NO),
             T(L(@"Ampliar límite de reenvío", @"Raise forward limit"), L(@"Hasta 20 chats a la vez", @"Up to 20 chats at once"), @"unlimited_forward", NO),
             BS(L(@"Estadísticas del chat", @"Chat statistics"), L(@"Cuántos mensajes, de quién y a qué horas", @"How many messages, from whom and when"), @"chat_stats"),
-            T(L(@"Buscar por fecha", @"Search by date"), nil, @"search_by_date", NO),
             T(L(@"Autodestruir sin aviso", @"Self-destruct, no notice"), nil, @"self_destruct", NO),
         ]),
         S(L(@"Multimedia", @"Media"), @"photo.on.rectangle", @[
             T(L(@"Enviar siempre en HD", @"Always send in HD"), L(@"Fotos y videos", @"Photos and videos"), @"always_hd", NO),
             T(L(@"Enviar sin comprimir", @"Send uncompressed"), L(@"El archivo original, llega como documento", @"The original file, arrives as a document"), @"send_original", NO),
-            T(L(@"Velocidad de audios", @"Audio speed"), nil, @"audio_speed", NO),
             T(L(@"Grabar llamadas", @"Record calls"), L(@"Suena un pitido suave para avisar", @"A soft beep lets the other person know"), @"call_rec", NO),
             B(L(@"Llamadas grabadas", @"Recorded calls"), @"calls_list"),
             BS(L(@"Visor de archivos", @"File viewer"), L(@"Lo que hay en tus chats, por tipo y tamaño", @"What's in your chats, by type and size"), @"file_viewer"),
-            T(L(@"Transcribir audios a texto", @"Transcribe audio"), nil, @"transcribe_audio", NO),
-            T(L(@"Video flotante (PiP)", @"Floating video (PiP)"), nil, @"pip_video", NO),
             T(L(@"Burbuja de chat flotante", @"Floating chat bubble"), nil, @"chat_bubble", NO),
         ]),
         S(L(@"Seguridad", @"Security"), @"lock", @[
@@ -299,7 +298,8 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Bloquear capturas", @"Block screenshots"), L(@"WhatsApp no sale en capturas ni grabaciones", @"WhatsApp won't show in screenshots or recordings"), @"block_screenshots", NO),
             T(L(@"Protección anti-detección", @"Anti-detection"), nil, @"antidetect", YES),
             T(L(@"Modo pánico por gesto", @"Panic gesture"), L(@"Agita el iPhone y WhatsApp se cierra", @"Shake the iPhone and WhatsApp closes"), @"panic_gesture", YES),
-            T(L(@"Foto a quien falle el acceso", @"Photo on failed unlock"), nil, @"intruder_photo", NO),
+            T(L(@"Foto a quien falle el acceso", @"Photo on failed unlock"), L(@"Con la cámara de enfrente; te aviso al entrar", @"With the front camera; I'll tell you when you get in"), @"intruder_photo", NO),
+            B(L(@"Intentos de entrar", @"Unlock attempts"), @"intruder_list"),
             B(L(@"Borrado de emergencia", @"Emergency wipe"), @"emergency_wipe"),
             T(L(@"Ocultar contenido en notificaciones", @"Hide notification content"), L(@"Se ve quién escribe, no el mensaje", @"Shows who, not the message"), @"hide_notif_content", NO),
         ]),
@@ -507,6 +507,19 @@ static NSDate *gDeclinedAt = nil;
             message:[AZATheme t:@"Mientras esté prendido, cada llamada se graba sola y queda en \"Llamadas grabadas\".\n\nAl empezar, y luego cada 15 segundos, suena un pitido suave que también oye la otra persona. En algunos lugares la ley pide además avisar de palabra."
                              en:@"While this is on, every call is recorded and saved in \"Recorded calls\".\n\nAt the start, and then every 15 seconds, a soft beep plays that the other person hears too. In some places the law also requires telling them."]];
     }
+    if (sw.on && [row.key isEqualToString:@"intruder_photo"]) {
+        AZAIntruderAsk(^(BOOL ok) {
+            if (!ok) {
+                [sw setOn:NO animated:YES];
+                [[NSUserDefaults standardUserDefaults] setBool:NO forKey:row.key];
+                [self alert:[AZATheme t:@"Falta el permiso de cámara" en:@"Camera permission needed"]
+                    message:[AZATheme t:@"Dáselo a WhatsApp en Ajustes del iPhone › Apps › WhatsApp › Cámara, y vuelve a prenderlo."
+                                     en:@"Allow it for WhatsApp in iPhone Settings › Apps › WhatsApp › Camera, then turn this on again."]];
+            } else if (!AZAPrefSet(@"faceid"))
+                [self alert:[AZATheme t:@"Prende también \"Bloqueo con Face ID\"" en:@"Turn on \"Face ID lock\" too"]
+                    message:[AZATheme t:@"La foto se toma cuando alguien no pasa ese bloqueo." en:@"The photo is taken when someone fails that lock."]];
+        });
+    }
     // WhatsApp solo entrega el "en línea" de otros a quien también muestra el suyo
     if (sw.on && [@[@"online_ring", @"hide_online", @"ghost_mode"] containsObject:row.key]
         && AZAPrefOn(@"online_ring") && AZAPrefOn(@"hide_online")) {
@@ -578,6 +591,9 @@ static NSDate *gDeclinedAt = nil;
         [self presentViewController:[[own alloc] initWithRootViewController:v] animated:YES completion:nil];
     }];
 }
+- (void)waiting      { [self azaPush:[AZAWaitingController new]]; }
+- (void)time_capsule { [self azaPush:[AZACapsulesController new]]; }
+- (void)intruder_list { [self azaPush:AZAIntruderGallery()]; }
 - (void)nav_bar      { [self azaPush:[AZATabsController new]]; }
 - (void)status_saved { [self azaPush:[AZAStatusVaultController new]]; }
 - (void)calls_list   { [self azaPush:[AZACallsController new]]; }

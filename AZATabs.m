@@ -3,6 +3,7 @@
 #import "AZACallRec.h"
 #import "AZANotes.h"
 #import "AZAVault.h"
+#import "AZAWaiting.h"
 #import "AZAPrefs.h"
 #import "AZATheme.h"
 #import "AZALog.h"
@@ -40,6 +41,7 @@ static __weak UITabBarController *gBar;
 static NSArray<UIViewController *> *gAll;        // las de WhatsApp, en su orden
 static UIViewController *gGuest;                 // una oculta que se está usando
 static NSMutableDictionary<NSString *, UIViewController *> *gStubs;
+static NSMutableDictionary<NSString *, NSString *> *gBadges;
 static BOOL gQuiet;                              // cambios nuestros: que los ganchos no hagan nada
 static void AZARun(NSString *key);
 extern void AZAOpenSettings(void);               // Tweak.x
@@ -52,6 +54,7 @@ BOOL AZAMenuInBar(void) { return gMenuIn; }
 
 static NSArray<NSArray<NSString *> *> *AZAShortcuts(void) {      // llave, nombre en la barra, nombre completo, icono
     return @[@[kMenu, @"AZAWhats", T(@"Ajustes de AZAWhats", @"AZAWhats settings"), @"AW"],
+             @[@"aza.waiting", T(@"Te esperan", @"Waiting"), T(@"Te esperan", @"Waiting for you"), @"bubble.left.and.exclamationmark.bubble.right"],
              @[@"aza.archived", T(@"Archivados", @"Archived"), T(@"Chats archivados", @"Archived chats"), @"archivebox"],
              @[@"aza.notes", T(@"Pendientes", @"To-dos"), T(@"Mis pendientes", @"My to-dos"), @"checklist"],
              @[@"aza.status", T(@"Guardados", @"Saved"), T(@"Estados guardados", @"Saved status"), @"photo.on.rectangle.angled"],
@@ -119,10 +122,17 @@ static UIViewController *AZAStub(NSString *key) {
         for (UIViewController *x in gAll) named |= x.tabBarItem.title.length > 0;
         v.tabBarItem = [[UITabBarItem alloc] initWithTitle:named ? s[1] : nil image:AZASymbolImage(s[3]) selectedImage:nil];
         v.tabBarItem.accessibilityLabel = s[2];
+        v.tabBarItem.badgeValue = gBadges[key];
         gStubs[key] = v;
     }
     return v;
 }
+void AZATabsBadge(NSString *key, NSInteger n) {
+    if (!gBadges) gBadges = [NSMutableDictionary dictionary];
+    gBadges[key] = n > 99 ? @"99+" : n > 0 ? [NSString stringWithFormat:@"%ld", (long)n] : nil;
+    gStubs[key].tabBarItem.badgeValue = gBadges[key];
+}
+BOOL AZATabsHas(NSString *key) { UIViewController *v = gStubs[key]; return v && [gBar.viewControllers containsObject:v]; }
 
 #pragma mark - Orden
 
@@ -259,7 +269,7 @@ static void AZARun(NSString *key) {
         [list showAllArchivedChats];
         return;
     }
-    UIViewController *vc = [key isEqual:@"aza.notes"] ? [AZANotesController new] : [key isEqual:@"aza.status"] ? [AZAStatusVaultController new] : [key isEqual:@"aza.calls"] ? [AZACallsController new] : nil;
+    UIViewController *vc = [key isEqual:@"aza.notes"] ? [AZANotesController new] : [key isEqual:@"aza.status"] ? [AZAStatusVaultController new] : [key isEqual:@"aza.calls"] ? [AZACallsController new] : [key isEqual:@"aza.waiting"] ? [AZAWaitingController new] : nil;
     if (!vc || t.presentedViewController) return;
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
     vc.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:nav action:NSSelectorFromString(@"dismissAZA")];   // Tweak.x

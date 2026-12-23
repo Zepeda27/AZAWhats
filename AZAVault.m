@@ -77,6 +77,7 @@ static uint64_t AZAHash(const void *p, size_t n, uint64_t h) {
 @property (nonatomic, copy) NSString *path;
 @property (nonatomic, readonly) UIImageView *photo;
 @property (nonatomic, readonly) UIImageView *play, *check;
+@property (nonatomic, readonly) UILabel *when;           // solo donde la fecha importa
 @end
 @implementation AZAVaultCell
 - (instancetype)initWithFrame:(CGRect)f {
@@ -97,11 +98,18 @@ static uint64_t AZAHash(const void *p, size_t n, uint64_t h) {
         v.hidden = YES;
         [self.contentView addSubview:v];
     }
+    _when = [UILabel new];
+    _when.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
+    _when.textColor = UIColor.whiteColor; _when.textAlignment = NSTextAlignmentCenter; _when.numberOfLines = 2;
+    _when.backgroundColor = [UIColor colorWithWhite:0 alpha:0.5];
+    _when.hidden = YES;
+    [self.contentView addSubview:_when];
     return self;
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGSize s = self.contentView.bounds.size;
+    _when.frame = CGRectMake(0, s.height - 34, s.width, 34);
     _play.frame = CGRectMake(8, s.height - 34, 26, 26);
     _check.frame = CGRectMake(s.width - 34, 8, 26, 26);
 }
@@ -121,6 +129,12 @@ static uint64_t AZAHash(const void *p, size_t n, uint64_t h) {
     NSCache *_thumbs;
     dispatch_queue_t _work;
     UILabel *_empty;
+    NSString *_folder, *_heading, *_none;
+}
++ (instancetype)folder:(NSString *)folder title:(NSString *)title none:(NSString *)none {
+    AZAStatusVaultController *c = [self new];
+    c->_folder = [folder copy]; c->_heading = [title copy]; c->_none = [none copy];
+    return c;
 }
 - (instancetype)init {
     UICollectionViewFlowLayout *l = [UICollectionViewFlowLayout new];
@@ -130,7 +144,7 @@ static uint64_t AZAHash(const void *p, size_t n, uint64_t h) {
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = T(@"Estados guardados", @"Saved status");
+    self.title = _heading ?: T(@"Estados guardados", @"Saved status");
     _thumbs = [NSCache new];
     _work = dispatch_queue_create("aza.vault", DISPATCH_QUEUE_SERIAL);
     self.collectionView.backgroundColor = [AZATheme background];
@@ -142,7 +156,7 @@ static uint64_t AZAHash(const void *p, size_t n, uint64_t h) {
     _empty.textAlignment = NSTextAlignmentCenter;
     _empty.font = [UIFont systemFontOfSize:15];
     _empty.textColor = UIColor.secondaryLabelColor;
-    _empty.text = T(@"Todavía no hay nada.\n\nPrende \"Descargar estados\" y, al ver un estado, toca la flecha. Aparece aquí.",
+    _empty.text = _none ?: T(@"Todavía no hay nada.\n\nPrende \"Descargar estados\" y, al ver un estado, toca la flecha. Aparece aquí.",
                     @"Nothing here yet.\n\nTurn on \"Download status\" and tap the arrow while viewing a status. It shows up here.");
     self.collectionView.backgroundView = _empty;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(load) name:kVaultChanged object:nil];
@@ -153,7 +167,7 @@ static uint64_t AZAHash(const void *p, size_t n, uint64_t h) {
     if (self.isMovingFromParentViewController) [self.navigationController setToolbarHidden:YES animated:a];
 }
 - (void)load {
-    NSString *dir = [AZAVault folder:kStatusFolder];
+    NSString *dir = [AZAVault folder:_folder ?: kStatusFolder];
     NSMutableArray *out = [NSMutableArray array];
     for (NSString *f in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil]) {
         if ([f hasPrefix:@"."]) continue;
@@ -248,6 +262,8 @@ static uint64_t AZAHash(const void *p, size_t n, uint64_t h) {
     NSString *path = _items[ip.item].path;
     cell.path = path;
     cell.play.hidden = !AZAIsVideo(path);
+    cell.when.hidden = !_folder;
+    if (_folder) cell.when.text = [NSDateFormatter localizedStringFromDate:_items[ip.item].date dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterShortStyle];
     cell.photo.image = [_thumbs objectForKey:path];
     if (!cell.photo.image) {
         NSCache *cache = _thumbs;

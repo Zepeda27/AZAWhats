@@ -8,9 +8,8 @@ static NSString *const kAZAPrefChanged = @"AZAPrefChanged";
 static inline NSArray<NSString *> *AZAPendingKeys(void) {
     return @[
             @"auto_reply",
-            @"translator", @"time_capsule", @"search_by_date", @"self_destruct",
-            @"audio_speed", @"transcribe_audio", @"pip_video",
-            @"chat_bubble", @"intruder_photo", @"emergency_wipe",
+            @"translator", @"self_destruct",
+            @"chat_bubble", @"emergency_wipe",
             @"fake_location",
             @"fake_route", @"saved_locations", @"location_history", @"fake_contact",
             @"background_mode",

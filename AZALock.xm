@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <LocalAuthentication/LocalAuthentication.h>
+#import "AZAIntruder.h"
 
 // =====================================================================
 // AZAWhats — Bloqueo con Face ID + Desenfocar al salir
@@ -76,7 +77,9 @@ static void AZAAuthenticate(void) {
                        reply:^(BOOL ok, NSError *err) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 gAuthing = NO;
-                if (ok) { gNeedsAuth = NO; AZAHideCover(); }
+                if (ok) { gNeedsAuth = NO; AZAHideCover(); AZAIntruderReport(); }
+                // Falló, o vio que no podía y canceló. Si fue iOS quien quitó la pantalla, no
+                else if (err.code == LAErrorAuthenticationFailed || err.code == LAErrorUserCancel) AZAIntruderSnap();
                 // si falla, la tapa queda; el usuario toca para reintentar
             });
         }];
