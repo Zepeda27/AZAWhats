@@ -1,6 +1,7 @@
 #import "AZAColors.h"
 #import "AZATheme.h"
 #import "AZAFonts.h"
+#import "AZAWall.h"
 #import "AZALog.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -33,7 +34,7 @@ static NSString *AZAHexFromColor(UIColor *c) {
 
 static void AZAAccentReload(void) {
     NSString *hex = [[NSUserDefaults standardUserDefaults] stringForKey:@"aza_accent_hex"];
-    gAccent = hex.length ? AZAColorFromHex(hex) : nil;
+    gAccent = hex.length ? AZAColorFromHex(hex) : AZAWallAccent();      // sin color propio: el del tema, si se ve en todas partes
 }
 
 // ¿Este color es el verde/teal de acento de WhatsApp?
@@ -63,6 +64,8 @@ static void AZAApplyToAllWindows(void) {
     }
     AZARepaintBars();
 }
+
+extern "C" void AZAAccentAgain(void) { AZAAccentReload(); AZAApplyToAllWindows(); }
 
 // Reemplazo del verde en CUALQUIER vista que lo use como tinte o fondo.
 %hook UIView

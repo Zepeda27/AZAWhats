@@ -27,6 +27,7 @@
 #import "AZAGuest.h"
 #import "AZAWords.h"
 #import "AZAPins.h"
+#import "AZAWall.h"
 #import "AZAAwake.h"
 #import <objc/message.h>
 
@@ -224,7 +225,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"emergency_wipe": @"trash.circle", @"hide_notif_content": @"bell.slash",
             // Apariencia
             @"fonts": @"textformat", @"text_size": @"textformat.size",
-            @"themes": @"paintpalette", @"theme_per_chat": @"paintbrush",
+            @"themes": @"paintpalette", @"theme_per_chat": @"paintbrush", @"theme_all": @"rectangle.3.group", @"theme_veil": @"circle.lefthalf.filled",
             @"sounds": @"speaker.wave.2", @"app_icon": @"app.badge",
             @"nav_bar": @"squares.below.rectangle", @"toggleLanguage": @"character.bubble",
             @"block_ads": @"nosign", @"square_avatars": @"person.crop.square", @"aw_tab": @"dock.rectangle",
@@ -331,6 +332,8 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Fuentes", @"Fonts"), @"fonts"),
             B(L(@"Tamaño de letra", @"Text size"), @"text_size"),
             B(L(@"Temas y colores", @"Themes & colors"), @"themes"),
+            T(L(@"Ver el tema en todas partes", @"Show the theme everywhere"), L(@"El tema de WhatsApp también en Chats, Novedades, Llamadas y Tú", @"WhatsApp's theme in Chats, Updates, Calls and You too"), @"theme_all", NO),
+            BS(L(@"Fuerza del fondo", @"Background strength"), [@[L(@"Ahora: normal", @"Now: normal"), L(@"Ahora: suave", @"Now: soft"), L(@"Ahora: fuerte", @"Now: strong")] objectAtIndex:MIN(2, MAX(0, [NSUserDefaults.standardUserDefaults integerForKey:@"aza_wall_veil"]))], @"theme_veil"),
             BS(L(@"Tema por chat", @"Per-chat theme"), L(@"Colores y fondo distintos para cada quien", @"Different colors and wallpaper for each chat"), @"theme_per_chat"),
             BS(L(@"Sonidos", @"Sounds"), L(@"Al enviar y al recibir en un chat", @"When sending and receiving in a chat"), @"sounds"),
             B(L(@"Icono de la app", @"App icon"), @"app_icon"),
@@ -544,6 +547,11 @@ static NSDate *gDeclinedAt = nil;
         }
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self buildModel]; [self.tableView reloadData]; });
     }
+    if ([row.key isEqualToString:@"theme_all"]) {
+        [self alert:[AZATheme t:@"Cierra y vuelve a abrir WhatsApp" en:@"Close and reopen WhatsApp"]
+            message:sw.on ? [AZATheme t:@"El tema se elige en los ajustes de WhatsApp › Chats › Tema del chat. Si no has elegido ninguno, se ve el fondo normal de los chats." en:@"The theme is chosen in WhatsApp settings › Chats › Chat theme. If you haven't picked one, the normal chat background is used."]
+                          : [AZATheme t:@"Así las pantallas vuelven a su color normal." en:@"That puts the screens back to their normal color."]];
+    }
     if (sw.on && [row.key isEqualToString:@"more_pins"] && !AZAPinsCount()) [self pins_list];
     if (sw.on && [row.key isEqualToString:@"keywords"]) {
         AZAAskAlerts(^(BOOL ok) {
@@ -667,6 +675,18 @@ static NSDate *gDeclinedAt = nil;
 }
 - (void)waiting      { [self azaPush:[AZAWaitingController new]]; }
 - (void)time_capsule { [self azaPush:[AZACapsulesController new]]; }
+- (void)theme_veil {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[AZATheme t:@"¿Qué tanto se ve la imagen?" en:@"How visible is the picture?"]
+        message:[AZATheme t:@"Solo cuenta si tu tema tiene una foto de fondo." en:@"Only matters if your theme has a photo background."] preferredStyle:UIAlertControllerStyleAlert];
+    NSArray *o = @[@[@1, [AZATheme t:@"Suave" en:@"Soft"]], @[@0, @"Normal"], @[@2, [AZATheme t:@"Fuerte" en:@"Strong"]]];
+    for (NSArray *x in o) [a addAction:[UIAlertAction actionWithTitle:x[1] style:UIAlertActionStyleDefault handler:^(UIAlertAction *z) {
+        [[NSUserDefaults standardUserDefaults] setObject:x[0] forKey:@"aza_wall_veil"];
+        AZAWallRefresh();
+        [self buildModel]; [self.tableView reloadData];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:[AZATheme t:@"Cancelar" en:@"Cancel"] style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
 - (void)wake_log     { [self azaPush:[AZAWakesController new]]; }
 - (void)pins_list    { [self azaPush:[AZAPinsController new]]; }
 - (void)keyword_list { [self azaPush:[AZAWordsController new]]; }
