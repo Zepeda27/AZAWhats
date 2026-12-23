@@ -1,6 +1,8 @@
 #import "AZAColors.h"
 #import "AZATheme.h"
 #import "AZAFonts.h"
+#import "AZALog.h"
+#import <objc/runtime.h>
 
 // =====================================================================
 // AZAWhats — Temas y colores (color de acento)
@@ -52,11 +54,13 @@ static BOOL AZAIsAccentGreen(UIColor *c) {
     return (g > 0.42 && g >= r * 1.12 && g >= b * 0.85 && r < 0.78);
 }
 
+static void AZARepaintBars(void);
 static void AZAApplyToAllWindows(void) {
     for (UIWindow *w in [UIApplication sharedApplication].windows) {
         w.tintColor = gAccent;   // nil = por defecto
         [w setNeedsLayout];
     }
+    AZARepaintBars();
 }
 
 // Reemplazo del verde en CUALQUIER vista que lo use como tinte o fondo.
@@ -71,6 +75,82 @@ static void AZAApplyToAllWindows(void) {
     %orig(color);
 }
 %end
+
+// Botones de vidrio de iOS 26 (el + de Chats): no usan el fondo de la vista, el verde
+// va en el botón de la barra, en el vidrio o en la configuración del botón.
+static NSHashTable *gGreens;             // botones de barra que WhatsApp pintó de verde
+static char kGreen;                      // su color original, por si se cambia el tema
+static UIColor *AZASwapGreen(UIColor *c, const char *where) {
+    if (!gAccent || !AZAIsAccentGreen(c)) return c;
+    static NSMutableSet *told;
+    if (!told) told = [NSMutableSet set];
+    if (NSThread.isMainThread && ![told containsObject:@(where)]) { [told addObject:@(where)]; AZALog(@"🎨 verde al color del tema: %s", where); }
+    return gAccent;
+}
+%hook UIBarButtonItem
+- (void)setTintColor:(UIColor *)color {
+    BOOL green = AZAIsAccentGreen(color);
+    if (green || objc_getAssociatedObject(self, &kGreen)) {
+        objc_setAssociatedObject(self, &kGreen, green ? color : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (green) { if (!gGreens) gGreens = [NSHashTable weakObjectsHashTable]; [gGreens addObject:self]; }
+    }
+    %orig(AZASwapGreen(color, "botón de la barra"));
+}
+%end
+%hook UIBackgroundConfiguration
+- (void)setBackgroundColor:(UIColor *)color { %orig(AZASwapGreen(color, "fondo de botón")); }
+%end
+// Estas clases no existen en todos los iOS: se buscan al arrancar
+static void (*oBase)(id, SEL, UIColor *);
+static void nBase(id self, SEL _cmd, UIColor *c) { oBase(self, _cmd, AZASwapGreen(c, "botón")); }
+static void (*oGlass)(id, SEL, UIColor *);
+static void nGlass(id self, SEL _cmd, UIColor *c) { oGlass(self, _cmd, AZASwapGreen(c, "vidrio")); }
+static void AZAHookColor(const char *cls, SEL s, IMP to, IMP *old) {
+    Class c = objc_getClass(cls);
+    if ([c instancesRespondToSelector:s]) MSHookMessageEx(c, s, to, old);
+}
+
+// El + se vuelve a mirar cada vez que aparece Chats
+@interface WAChatListViewController : UIViewController
+- (UIBarButtonItem *)chatListNavigationComposeButton;
+@end
+static __weak UIBarButtonItem *gPlus;
+static void AZAPaintPlus(void) {
+    UIBarButtonItem *b = gPlus;
+    if (![b isKindOfClass:UIBarButtonItem.class]) return;
+    UIColor *own = objc_getAssociatedObject(b, &kGreen);
+    static char kMine;                   // lo pintamos sin que WhatsApp le hubiera puesto color
+    if (own) return;                     // ese ya pasa por setTintColor
+    BOOL mine = objc_getAssociatedObject(b, &kMine) != nil;
+    if (gAccent && (mine || !b.tintColor)) {
+        objc_setAssociatedObject(b, &kMine, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (![b.tintColor isEqual:gAccent]) b.tintColor = gAccent;
+    } else if (!gAccent && mine) {
+        objc_setAssociatedObject(b, &kMine, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        b.tintColor = nil;
+    }
+}
+%hook WAChatListViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    if (![self respondsToSelector:@selector(chatListNavigationComposeButton)]) return;
+    gPlus = [self chatListNavigationComposeButton];
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        UIBarButtonItem *b = gPlus;
+        if (gAccent) AZALog(@"🎨 botón +: %@, estilo %ld, color %@, vista %@", b.class, (long)b.style, b.tintColor ? AZAHexFromColor(b.tintColor) : @"ninguno", b.customView.class);
+    });
+    AZAPaintPlus();
+}
+%end
+
+static void AZARepaintBars(void) {        // al cambiar de tema, sin tener que cerrar WhatsApp
+    for (UIBarButtonItem *b in gGreens.allObjects) {
+        UIColor *own = objc_getAssociatedObject(b, &kGreen);
+        if (own) b.tintColor = own;      // el gancho le pone el color nuevo
+    }
+    AZAPaintPlus();
+}
 
 // El botón + flotante y otros fondos pintan a nivel de capa (CALayer).
 %hook CALayer
@@ -116,6 +196,9 @@ static void AZAApplyToAllWindows(void) {
 
 %ctor {
     AZAAccentReload();
+    %init;
+    AZAHookColor("UIButtonConfiguration", @selector(setBaseBackgroundColor:), (IMP)nBase, (IMP *)&oBase);
+    AZAHookColor("UIGlassEffect", @selector(setTintColor:), (IMP)nGlass, (IMP *)&oGlass);
     [[NSNotificationCenter defaultCenter]
         addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
         usingBlock:^(NSNotification *n) { AZAAccentReload(); }];

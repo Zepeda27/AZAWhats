@@ -16,6 +16,7 @@
 
 extern "C" void AZAOpenSettings(void);
 extern "C" void AZAFloatHidden(BOOL hide);
+extern "C" BOOL AZAMenuInBar(void);          // ya está como icono de la barra (AZATabs.m)
 
 @interface WATabBar : UITabBar
 @end
@@ -29,7 +30,7 @@ static CGFloat gCut;                        // cuánto se angosta
 static int gTries;
 
 static BOOL AZATabOn(void) {
-    return !gGaveUp && AZAPrefOn(@"aw_tab") && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+    return !gGaveUp && AZAPrefOn(@"aw_tab") && !AZAMenuInBar() && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
 }
 
 // La pastilla: lo ancho que no llega a las orillas (con menos pestañas es más corta)

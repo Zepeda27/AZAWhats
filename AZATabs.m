@@ -42,11 +42,17 @@ static UIViewController *gGuest;                 // una oculta que se está usan
 static NSMutableDictionary<NSString *, UIViewController *> *gStubs;
 static BOOL gQuiet;                              // cambios nuestros: que los ganchos no hagan nada
 static void AZARun(NSString *key);
+extern void AZAOpenSettings(void);               // Tweak.x
+extern void AZAFloatHiddenBy(int who, BOOL hide);
+static NSString *const kMenu = @"aza.menu";      // los ajustes de AZAWhats: solo las letras AW
+static BOOL gMenuIn;
+BOOL AZAMenuInBar(void) { return gMenuIn; }
 
 #pragma mark - Accesos directos
 
 static NSArray<NSArray<NSString *> *> *AZAShortcuts(void) {      // llave, nombre en la barra, nombre completo, icono
-    return @[@[@"aza.archived", T(@"Archivados", @"Archived"), T(@"Chats archivados", @"Archived chats"), @"archivebox"],
+    return @[@[kMenu, @" ", T(@"Ajustes de AZAWhats", @"AZAWhats settings"), @"AW"],
+             @[@"aza.archived", T(@"Archivados", @"Archived"), T(@"Chats archivados", @"Archived chats"), @"archivebox"],
              @[@"aza.notes", T(@"Pendientes", @"To-dos"), T(@"Mis pendientes", @"My to-dos"), @"checklist"],
              @[@"aza.status", T(@"Guardados", @"Saved"), T(@"Estados guardados", @"Saved status"), @"photo.on.rectangle.angled"],
              @[@"aza.calls", T(@"Grabadas", @"Recorded"), T(@"Llamadas grabadas", @"Recorded calls"), @"recordingtape"]];
@@ -54,6 +60,16 @@ static NSArray<NSArray<NSString *> *> *AZAShortcuts(void) {      // llave, nombr
 static NSArray<NSString *> *AZAShortcut(NSString *key) {
     for (NSArray *s in AZAShortcuts()) if ([s[0] isEqual:key]) return s;
     return nil;
+}
+// Las letras van más abajo del centro de la imagen: el icono se dibuja 7 puntos arriba, para el nombre, y este no lleva
+static UIImage *AZALetters(BOOL named) {
+    UIFont *f = [UIFont systemFontOfSize:21 weight:UIFontWeightHeavy];
+    NSDictionary *how = @{ NSFontAttributeName: f, NSForegroundColorAttributeName: UIColor.blackColor };
+    CGFloat w = ceil([@"AW" sizeWithAttributes:how].width);
+    UIImage *i = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(w, 30)] imageWithActions:^(UIGraphicsImageRendererContext *c) {
+        [@"AW" drawAtPoint:CGPointMake(0, (named ? 22 : 15) + f.capHeight / 2 - f.ascender) withAttributes:how];
+    }];
+    return [i imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 static UIImage *AZASymbolImage(NSString *name) {
     return [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]] ?: [UIImage systemImageNamed:@"square"];
@@ -80,7 +96,7 @@ static UIViewController *AZAStub(NSString *key) {
         v.key = key;
         BOOL named = NO;                         // si WhatsApp no pone nombres en la barra, estas tampoco
         for (UIViewController *x in gAll) named |= x.tabBarItem.title.length > 0;
-        v.tabBarItem = [[UITabBarItem alloc] initWithTitle:named ? s[1] : nil image:AZASymbolImage(s[3]) selectedImage:nil];
+        v.tabBarItem = [[UITabBarItem alloc] initWithTitle:named ? s[1] : nil image:[key isEqual:kMenu] ? AZALetters(named) : AZASymbolImage(s[3]) selectedImage:nil];
         v.tabBarItem.accessibilityLabel = s[2];
         gStubs[key] = v;
     }
@@ -129,17 +145,25 @@ static NSArray<UIViewController *> *AZAArrange(UITabBarController *t, UIViewCont
     for (NSUInteger i = 0; i < gAll.count; i++)  // Chats siempre, y las que WhatsApp agregue después
         if (![out containsObject:gAll[i]] && (gAll[i] == chats || ![seen containsObject:keys[i]])) [out addObject:gAll[i]];
     if (guest && ![out containsObject:guest]) [out addObject:guest];
-    for (int pass = 0; pass < 2; pass++)         // si no caben, primero se van los accesos directos
+    for (int pass = 0; pass < 3; pass++)         // si no caben, primero se van los accesos directos (AW de último)
         for (NSInteger i = (NSInteger)out.count - 1; i >= 0 && out.count > kMost; i--) {
             UIViewController *v = out[i];
-            if (v != chats && v != guest && v != t.selectedViewController && (pass || [v isKindOfClass:AZATabStub.class])) [out removeObjectAtIndex:i];
+            BOOL stub = [v isKindOfClass:AZATabStub.class], menu = stub && [((AZATabStub *)v).key isEqual:kMenu];
+            if (v != chats && v != guest && v != t.selectedViewController && (pass == 2 || (stub && (pass || !menu)))) [out removeObjectAtIndex:i];
         }
     return out.count < kLeast ? nil : out;
 }
 static NSString *AZANames(NSArray<UIViewController *> *a) {
     NSMutableArray *n = [NSMutableArray array];
-    for (UIViewController *v in a) [n addObject:v.tabBarItem.title ?: v.tabBarItem.accessibilityLabel ?: @"?"];
+    for (UIViewController *v in a) [n addObject:v.tabBarItem.title.length > 1 ? v.tabBarItem.title : v.tabBarItem.accessibilityLabel ?: @"?"];
     return [n componentsJoinedByString:@" · "];
+}
+// Con AW en la barra, el botón flotante se esconde
+static void AZAMenuState(NSArray<UIViewController *> *w) {
+    if (gGuest) return;                          // es por un momento
+    gMenuIn = NO;
+    for (UIViewController *v in w) gMenuIn |= [v isKindOfClass:AZATabStub.class] && [((AZATabStub *)v).key isEqual:kMenu];
+    AZAFloatHiddenBy(2, gMenuIn);
 }
 
 static void AZAPut(UITabBarController *t, NSArray<UIViewController *> *w) {
@@ -150,6 +174,7 @@ static void AZAPut(UITabBarController *t, NSArray<UIViewController *> *w) {
         if (t.selectedViewController != now && [w containsObject:now]) t.selectedViewController = now;
     }];
     gQuiet = NO;
+    AZAMenuState(w);
 }
 static void AZAApply(int tries) {
     UITabBarController *t = gBar;
@@ -204,6 +229,7 @@ static void AZARun(NSString *key) {
     UIViewController *chats = AZAChats(t);
     if (!t || !chats) return;
     if ([t.selectedViewController isKindOfClass:AZATabStub.class]) t.selectedViewController = chats;
+    if ([key isEqual:kMenu]) { if (!t.presentedViewController) AZAOpenSettings(); return; }
     if ([key isEqual:@"aza.archived"]) {
         id list = [AZAProvider(t) respondsToSelector:@selector(chatListViewController)] ? [AZAProvider(t) chatListViewController] : nil;
         if (![list respondsToSelector:@selector(showAllArchivedChats)]) return;
@@ -226,6 +252,7 @@ static void (*oSet)(id, SEL, NSArray *, NSUInteger);
 static void nSet(UITabBarController *self, SEL _cmd, NSArray *all, NSUInteger i) {
     gBar = self; gAll = [all copy]; gGuest = nil; gStubs = nil;
     NSArray *w = AZAArrange(self, nil);
+    AZAMenuState(w);
     if (!w || [w isEqualToArray:all]) { oSet(self, _cmd, all, i); return; }
     AZABootMark();
     NSUInteger j = i < all.count ? [w indexOfObject:all[i]] : NSNotFound;
@@ -283,6 +310,27 @@ __attribute__((constructor)) static void AZATabsLoad(void) {
 
 #pragma mark - Pantalla
 
+// ¿Es un dibujo de un solo color? (la foto de "Tú" no)
+static BOOL AZAFlat(UIImage *img) {
+    enum { N = 16 };
+    uint8_t px[N * N * 4] = {0};
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGContextRef c = CGBitmapContextCreate(px, N, N, 8, N * 4, rgb, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(rgb);
+    if (!c) return NO;
+    UIGraphicsPushContext(c);
+    [img drawInRect:CGRectMake(0, 0, N, N)];
+    UIGraphicsPopContext();
+    CGContextRelease(c);
+    int lo[3] = {255, 255, 255}, hi[3] = {0, 0, 0};
+    for (int i = 0; i < N * N; i++) {
+        int a = px[i * 4 + 3];
+        if (a < 100) continue;
+        for (int k = 0; k < 3; k++) { int v = MIN(255, px[i * 4 + k] * 255 / a); lo[k] = MIN(lo[k], v); hi[k] = MAX(hi[k], v); }
+    }
+    return hi[0] - lo[0] < 48 && hi[1] - lo[1] < 48 && hi[2] - lo[2] < 48;
+}
+
 @interface AZATabsController () <UITableViewDataSource, UITableViewDelegate>
 @end
 @implementation AZATabsController {
@@ -333,11 +381,20 @@ __attribute__((constructor)) static void AZATabsLoad(void) {
     UITabBarItem *i = [self tab:k].tabBarItem;
     return i.title.length ? i.title : i.accessibilityLabel.length ? i.accessibilityLabel : k;
 }
-- (UIImageView *)picture:(NSString *)k size:(CGFloat)size color:(UIColor *)color {
+- (UIView *)picture:(NSString *)k size:(CGFloat)size color:(UIColor *)color {
+    if ([k isEqual:kMenu]) {
+        UILabel *l = AZAText(@"AW", size * 0.62, UIFontWeightHeavy, color);
+        l.numberOfLines = 1; l.textAlignment = NSTextAlignmentCenter; l.adjustsFontSizeToFitWidth = YES;
+        NSLayoutConstraint *high = [l.heightAnchor constraintEqualToConstant:size];
+        high.priority = 700;                     // en la vista previa llena todo el alto y queda centrado
+        [NSLayoutConstraint activateConstraints:@[[l.widthAnchor constraintEqualToConstant:size + 4], high]];
+        return l;
+    }
     NSArray<NSString *> *s = AZAShortcut(k);
     UITabBarItem *i = [self tab:k].tabBarItem;
     UIImage *img = s ? AZASymbolImage(s[3]) : i.image ?: i.selectedImage ?: AZASymbolImage(@"square");
-    UIImageView *v = [[UIImageView alloc] initWithImage:img];     // "Tú" puede traer tu foto: se deja como venga
+    if (!s && AZAFlat(img)) img = [img imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];     // los de WhatsApp vienen ya pintados de oscuro
+    UIImageView *v = [[UIImageView alloc] initWithImage:img];
     v.contentMode = UIViewContentModeScaleAspectFit; v.tintColor = color;
     [NSLayoutConstraint activateConstraints:@[[v.widthAnchor constraintEqualToConstant:size], [v.heightAnchor constraintEqualToConstant:size]]];
     return v;
@@ -349,20 +406,26 @@ __attribute__((constructor)) static void AZATabsLoad(void) {
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? 1 : s == 1 ? _on.count : _off.count; }
 - (CGFloat)tableView:(UITableView *)t heightForFooterInSection:(NSInteger)s { return 0.01; }
 - (UIView *)tableView:(UITableView *)t viewForFooterInSection:(NSInteger)s { return [UIView new]; }
-- (CGFloat)tableView:(UITableView *)t heightForHeaderInSection:(NSInteger)s { return s ? UITableViewAutomaticDimension : 8; }
-- (CGFloat)tableView:(UITableView *)t estimatedHeightForHeaderInSection:(NSInteger)s { return s ? 64 : 8; }
-- (UIView *)tableView:(UITableView *)t viewForHeaderInSection:(NSInteger)s {
-    UIView *h = [UIView new];
-    if (!s) return h;
-    UIStackView *v = AZAStack(UILayoutConstraintAxisVertical, 2, @[
+- (UIStackView *)head:(NSInteger)s {
+    return AZAStack(UILayoutConstraintAxisVertical, 2, @[
         AZAText(s == 1 ? T(@"En la barra", @"In the bar") : T(@"Fuera de la barra", @"Not in the bar"), 17, UIFontWeightBold, UIColor.labelColor),
         AZAText(s == 1 ? T(@"Arrastra para cambiar el orden. Caben 5.", @"Drag to reorder. Up to 5 fit.")
                        : T(@"Siguen funcionando. Si un aviso necesita una, sale mientras la usas.", @"They keep working. If a notification needs one, it shows while you use it."), 13, UIFontWeightRegular, UIColor.secondaryLabelColor)]);
+}
+// Se mide a mano: con la altura automática el título salía cortado
+- (CGFloat)tableView:(UITableView *)t heightForHeaderInSection:(NSInteger)s {
+    if (!s) return 8;
+    CGFloat w = MAX(200, t.bounds.size.width - 2 * MAX(16, t.layoutMargins.left) - 32);
+    return ceil([[self head:s] systemLayoutSizeFittingSize:CGSizeMake(w, 0) withHorizontalFittingPriority:UILayoutPriorityRequired
+                                     verticalFittingPriority:UILayoutPriorityFittingSizeLevel].height) + 30;
+}
+- (UIView *)tableView:(UITableView *)t viewForHeaderInSection:(NSInteger)s {
+    UIView *h = [UIView new];
+    if (!s) return h;
+    UIStackView *v = [self head:s];
     v.translatesAutoresizingMaskIntoConstraints = NO;
     [h addSubview:v];
-    NSLayoutConstraint *low = [v.bottomAnchor constraintEqualToAnchor:h.bottomAnchor constant:-8];
-    low.priority = 999;
-    [NSLayoutConstraint activateConstraints:@[[v.topAnchor constraintEqualToAnchor:h.topAnchor constant:20], low,
+    [NSLayoutConstraint activateConstraints:@[[v.bottomAnchor constraintEqualToAnchor:h.bottomAnchor constant:-8],
         [v.leadingAnchor constraintEqualToAnchor:h.leadingAnchor constant:16], [v.trailingAnchor constraintEqualToAnchor:h.trailingAnchor constant:-16]]];
     return h;
 }
@@ -375,9 +438,9 @@ __attribute__((constructor)) static void AZATabsLoad(void) {
         UIColor *c = sel ? [AZATheme accent] : UIColor.labelColor;
         UILabel *n = AZAText([self name:k full:NO], 10, UIFontWeightSemibold, c);
         n.numberOfLines = 1; n.textAlignment = NSTextAlignmentCenter; n.adjustsFontSizeToFitWidth = YES; n.minimumScaleFactor = 0.7;
-        UIStackView *v = AZAStack(UILayoutConstraintAxisVertical, 3, @[[self picture:k size:24 color:c], n]);
+        UIStackView *v = AZAStack(UILayoutConstraintAxisVertical, 3, [k isEqual:kMenu] ? @[[self picture:k size:32 color:c]] : @[[self picture:k size:24 color:c], n]);
         v.alignment = UIStackViewAlignmentCenter;
-        v.layoutMargins = UIEdgeInsetsMake(8, 2, 7, 2); v.layoutMarginsRelativeArrangement = YES;
+        v.layoutMargins = UIEdgeInsetsMake(5, 2, 4, 2); v.layoutMarginsRelativeArrangement = YES;
         if (sel) { v.backgroundColor = [UIColor.labelColor colorWithAlphaComponent:0.10]; v.layer.cornerRadius = 25; }
         [items addObject:v];
     }
@@ -388,7 +451,7 @@ __attribute__((constructor)) static void AZATabsLoad(void) {
     pill.layer.cornerRadius = 29; pill.layer.borderWidth = 0.5; pill.layer.borderColor = [UIColor colorWithWhite:0.5 alpha:0.35].CGColor;
     [pill.heightAnchor constraintEqualToConstant:58].active = YES;
     UIView *all = pill;
-    if (AZAPrefOn(@"aw_tab")) {
+    if (AZAPrefOn(@"aw_tab") && ![_on containsObject:kMenu]) {
         UILabel *aw = AZAText(@"AW", 18, UIFontWeightHeavy, UIColor.labelColor);
         aw.textAlignment = NSTextAlignmentCenter; aw.backgroundColor = pill.backgroundColor; aw.clipsToBounds = YES;
         aw.layer.cornerRadius = 29; aw.layer.borderWidth = 0.5; aw.layer.borderColor = pill.layer.borderColor;
@@ -403,6 +466,7 @@ __attribute__((constructor)) static void AZATabsLoad(void) {
     NSString *k = (on ? _on : _off)[ip.row], *info = nil;
     BOOL chats = [self isChats:k], quick = AZAShortcut(k) != nil;
     if (chats) info = T(@"Siempre está", @"Always there");
+    else if ([k isEqual:kMenu]) info = on ? T(@"El botón flotante queda escondido", @"The floating button is hidden") : T(@"Solo las letras AW. Quita el botón flotante", @"Just the letters AW. Hides the floating button");
     else if (quick) info = T(@"Acceso directo", @"Shortcut");
     else if (!on) info = T(@"Toca para abrirla", @"Tap to open it");
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -413,7 +477,8 @@ __attribute__((constructor)) static void AZATabsLoad(void) {
     b.accessibilityLabel = [NSString stringWithFormat:on ? T(@"Quitar %@", @"Remove %@") : T(@"Poner %@", @"Add %@"), [self name:k full:YES]];
     b.accessibilityIdentifier = k;
     [b addTarget:self action:@selector(flip:) forControlEvents:UIControlEventTouchUpInside];
-    [NSLayoutConstraint activateConstraints:@[[b.widthAnchor constraintEqualToConstant:30], [b.heightAnchor constraintEqualToConstant:44]]];
+    b.imageView.contentMode = UIViewContentModeScaleAspectFit;
+    [NSLayoutConstraint activateConstraints:@[[b.widthAnchor constraintEqualToConstant:36], [b.heightAnchor constraintEqualToConstant:44]]];
     NSMutableArray *text = [NSMutableArray arrayWithObject:AZAText([self name:k full:YES], 16, UIFontWeightSemibold, UIColor.labelColor)];
     if (info) [text addObject:AZAText(info, 12, UIFontWeightRegular, UIColor.secondaryLabelColor)];
     UITableViewCell *c = AZACard(AZAStack(UILayoutConstraintAxisHorizontal, 10, @[b, [self picture:k size:24 color:on ? [AZATheme accent] : UIColor.secondaryLabelColor],

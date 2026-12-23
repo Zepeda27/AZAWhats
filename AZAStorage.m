@@ -295,7 +295,8 @@ typedef NS_ENUM(NSInteger, AZAKind) { AZAKindMedia, AZAKindChats, AZAKindCalls, 
             [UIImageSymbolConfiguration configurationWithPointSize:21 weight:UIImageSymbolWeightRegular]] forState:UIControlStateNormal];
         k.tintColor = on ? [AZATheme accent] : UIColor.tertiaryLabelColor;
         [k addTarget:self action:@selector(pick:) forControlEvents:UIControlEventTouchUpInside];
-        [k.widthAnchor constraintEqualToConstant:30].active = YES;
+        k.imageView.contentMode = UIViewContentModeScaleAspectFit;
+        [k.widthAnchor constraintEqualToConstant:34].active = YES;
         [k.heightAnchor constraintEqualToConstant:44].active = YES;
         [row addObject:k];
     }

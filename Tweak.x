@@ -25,7 +25,7 @@ static UIViewController *AZATopViewController(void) {
     return vc;
 }
 
-void AZAOpenSettings(void) {          // también la usa AZATabAW.xm
+void AZAOpenSettings(void) {          // también la usan AZATabAW.xm y AZATabs.m
     AZASettingsController *s = [AZASettingsController new];
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:s];
     s.navigationItem.leftBarButtonItem =
@@ -35,15 +35,18 @@ void AZAOpenSettings(void) {          // también la usa AZATabAW.xm
     [AZATopViewController() presentViewController:nav animated:YES completion:nil];
 }
 
-// El botón flotante sobra cuando "AW" está en la barra de abajo (AZATabAW.xm)
+// El botón flotante sobra cuando "AW" está en la barra de abajo: al lado (AZATabAW.xm) o como icono (AZATabs.m)
 static BOOL gFloatHidden = NO;
-void AZAFloatHidden(BOOL hide) {
-    if (gFloatHidden == hide) return;
-    gFloatHidden = hide;
+void AZAFloatHiddenBy(int who, BOOL hide) {
+    static int why = 0;
+    why = hide ? why | who : why & ~who;
+    if (gFloatHidden == (why != 0)) return;
+    gFloatHidden = why != 0;
     for (UIScene *s in UIApplication.sharedApplication.connectedScenes)
         if ([s isKindOfClass:UIWindowScene.class])
-            for (UIWindow *w in ((UIWindowScene *)s).windows) [w viewWithTag:(kAZATag + 1)].hidden = hide;
+            for (UIWindow *w in ((UIWindowScene *)s).windows) [w viewWithTag:(kAZATag + 1)].hidden = gFloatHidden;
 }
+void AZAFloatHidden(BOOL hide) { AZAFloatHiddenBy(1, hide); }
 
 @interface UINavigationController (AZA)
 - (void)dismissAZA;
