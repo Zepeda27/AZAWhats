@@ -1,10 +1,9 @@
 #import "AZAStats.h"
-#import "AZABackup.h"
+#import "AZADB.h"
 #import "AZAChats.h"
 #import "AZACards.h"
 #import "AZATheme.h"
 #import "AZALog.h"
-#import <sqlite3.h>
 
 // =====================================================================
 // AZAWhats — Estadísticas del chat (chat_stats)
@@ -57,24 +56,9 @@ static AZAType AZATypeOf(int t) {
 #define REAL "ZMESSAGETYPE NOT IN (6, 10, 14) AND ZMESSAGEDATE IS NOT NULL"
 #define LOCAL "ZMESSAGEDATE + 978307200, 'unixepoch', 'localtime'"
 
-static void AZARows(sqlite3 *db, NSString *sql, void (^row)(sqlite3_stmt *)) {
-    sqlite3_stmt *s = NULL;
-    if (sqlite3_prepare_v2(db, sql.UTF8String, -1, &s, NULL) != SQLITE_OK) { AZALog(@"📊 estadísticas: %s", sqlite3_errmsg(db)); return; }
-    while (sqlite3_step(s) == SQLITE_ROW) row(s);
-    sqlite3_finalize(s);
-}
-static BOOL AZAColumns(sqlite3 *db, NSString *table, NSArray<NSString *> *want) {
-    NSMutableSet *have = [NSMutableSet set];
-    AZARows(db, [NSString stringWithFormat:@"PRAGMA table_info(%@)", table], ^(sqlite3_stmt *s) { const char *n = (const char *)sqlite3_column_text(s, 1); if (n) [have addObject:@(n)]; });
-    for (NSString *w in want) if (![have containsObject:w]) return NO;
-    return YES;
-}
 static AZACount *AZACountChats(NSArray<NSNumber *> *pks, BOOL group) {
-    NSString *path = nil;
-    for (NSURL *u in [AZABackup databases]) if ([u.lastPathComponent isEqual:@"ChatStorage.sqlite"]) path = u.path;
-    sqlite3 *db = NULL;
-    if (!path || !pks.count || sqlite3_open_v2(path.fileSystemRepresentation, &db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) { AZALog(@"📊 estadísticas: no se pudo abrir"); sqlite3_close(db); return nil; }
-    sqlite3_busy_timeout(db, 3000);
+    sqlite3 *db = pks.count ? AZADBOpen() : NULL;
+    if (!db) return nil;
     AZACount *c = nil;
     if (AZAColumns(db, @"ZWAMESSAGE", @[@"ZCHATSESSION", @"ZISFROMME", @"ZMESSAGETYPE", @"ZMESSAGEDATE", @"ZGROUPMEMBER"])) {
         AZACount *r = c = [AZACount new];
@@ -106,8 +90,7 @@ static AZACount *AZACountChats(NSArray<NSNumber *> *pks, BOOL group) {
             NSMutableArray *who = [NSMutableArray array];
             AZARows(db, [NSString stringWithFormat:@"SELECT m.ZCONTACTNAME, m.ZMEMBERJID, x.n FROM (SELECT ZGROUPMEMBER g, COUNT(*) n %@ AND ZISFROMME = 0 AND ZGROUPMEMBER IS NOT NULL GROUP BY 1) x "
                              "JOIN ZWAGROUPMEMBER m ON m.Z_PK = x.g ORDER BY x.n DESC LIMIT 8", in], ^(sqlite3_stmt *s) {
-                const char *n = (const char *)sqlite3_column_text(s, 0), *j = (const char *)sqlite3_column_text(s, 1);
-                NSString *jid = j ? @(j) : @"", *name = n ? @(n) : @"";
+                NSString *name = AZAText8(s, 0) ?: @"", *jid = AZAText8(s, 1) ?: @"";
                 if (!name.length) name = [jid hasSuffix:@"@s.whatsapp.net"] ? [@"+" stringByAppendingString:[jid componentsSeparatedByString:@"@"].firstObject] : T(@"Participante", @"Member");
                 [who addObject:@[name, @(sqlite3_column_int64(s, 2))]];
             });

@@ -16,6 +16,10 @@
 #import "AZATabs.h"
 #import "AZAPrivacy.h"
 #import "AZAStats.h"
+#import "AZAChats.h"
+#import "AZAFiles.h"
+#import "AZASounds.h"
+#import <objc/message.h>
 
 // Tipos de fila
 typedef NS_ENUM(NSInteger, AZARowType) {
@@ -284,7 +288,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Velocidad de audios", @"Audio speed"), nil, @"audio_speed", NO),
             T(L(@"Grabar llamadas", @"Record calls"), L(@"Suena un pitido suave para avisar", @"A soft beep lets the other person know"), @"call_rec", NO),
             B(L(@"Llamadas grabadas", @"Recorded calls"), @"calls_list"),
-            B(L(@"Visor de archivos", @"File viewer"), @"file_viewer"),
+            BS(L(@"Visor de archivos", @"File viewer"), L(@"Lo que hay en tus chats, por tipo y tamaño", @"What's in your chats, by type and size"), @"file_viewer"),
             T(L(@"Transcribir audios a texto", @"Transcribe audio"), nil, @"transcribe_audio", NO),
             T(L(@"Video flotante (PiP)", @"Floating video (PiP)"), nil, @"pip_video", NO),
             T(L(@"Burbuja de chat flotante", @"Floating chat bubble"), nil, @"chat_bubble", NO),
@@ -306,8 +310,8 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Fuentes", @"Fonts"), @"fonts"),
             B(L(@"Tamaño de letra", @"Text size"), @"text_size"),
             B(L(@"Temas y colores", @"Themes & colors"), @"themes"),
-            T(L(@"Tema por chat", @"Per-chat theme"), nil, @"theme_per_chat", NO),
-            B(L(@"Sonidos", @"Sounds"), @"sounds"),
+            BS(L(@"Tema por chat", @"Per-chat theme"), L(@"Colores y fondo distintos para cada quien", @"Different colors and wallpaper for each chat"), @"theme_per_chat"),
+            BS(L(@"Sonidos", @"Sounds"), L(@"Al enviar y al recibir en un chat", @"When sending and receiving in a chat"), @"sounds"),
             B(L(@"Icono de la app", @"App icon"), @"app_icon"),
             B(L(@"Idioma: ", @"Language: "), @"toggleLanguage"),
         ]),
@@ -552,6 +556,28 @@ static NSDate *gDeclinedAt = nil;
 - (void)scheduled_avail { [self azaPush:[AZAScheduleController new]]; }
 - (void)exceptions   { [self azaPush:[AZAExceptionsController new]]; }
 - (void)chat_stats   { [self azaPush:[AZAStatsController new]]; }
+- (void)file_viewer  { [self azaPush:[AZAFilesController new]]; }
+- (void)sounds       { [self azaPush:[AZASoundsController new]]; }
+// WhatsApp ya sabe poner un tema a cada chat (colores, burbujas y fondo): se elige el chat y se abre su pantalla
+- (void)theme_per_chat {
+    Class c = NSClassFromString(@"WAChatThemeViewController");
+    SEL make = NSSelectorFromString(@"initWithChatSession:userContext:"), x = NSSelectorFromString(@"setDisplayCloseButton:");
+    id ctx = AZAWAContext();
+    if (![c instancesRespondToSelector:make] || !ctx) {
+        AZALog(@"🎨 tema por chat: esta versión de WhatsApp es distinta");
+        [self alert:[AZATheme t:@"No disponible" en:@"Not available"] message:[AZATheme t:@"Esta versión de WhatsApp lo maneja distinto." en:@"This WhatsApp version handles it differently."]];
+        return;
+    }
+    [AZAChatPicker from:self title:[AZATheme t:@"¿A qué chat?" en:@"Which chat?"] groups:YES pick:^(AZAChat *chat) {
+        if (!chat.session) return;
+        UIViewController *v = ((id (*)(id, SEL, id, id))objc_msgSend)([c alloc], make, chat.session, ctx);
+        if (![v isKindOfClass:UIViewController.class]) return;
+        if ([v respondsToSelector:x]) ((void (*)(id, SEL, BOOL))objc_msgSend)(v, x, YES);
+        Class own = NSClassFromString(@"WANavigationController");        // la de WhatsApp: su pantalla cuenta con ella
+        if (![own isSubclassOfClass:UINavigationController.class]) own = UINavigationController.class;
+        [self presentViewController:[[own alloc] initWithRootViewController:v] animated:YES completion:nil];
+    }];
+}
 - (void)nav_bar      { [self azaPush:[AZATabsController new]]; }
 - (void)status_saved { [self azaPush:[AZAStatusVaultController new]]; }
 - (void)calls_list   { [self azaPush:[AZACallsController new]]; }

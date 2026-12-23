@@ -3,6 +3,7 @@
 #import "AZATheme.h"
 #import "AZALog.h"
 #import <CoreData/CoreData.h>
+#import <objc/runtime.h>
 
 static NSString *T(NSString *es, NSString *en) { return [AZATheme t:es en:en]; }
 #define OK(o, s) [(id)(o) respondsToSelector:@selector(s)]
@@ -15,6 +16,7 @@ static NSString *T(NSString *es, NSString *en) { return [AZATheme t:es en:en]; }
 - (NSPredicate *)predicateForLockedChats;
 - (id)chatJID;
 - (id)chatSession;
++ (id)newWithManagedChatSession:(id)managed;
 - (NSString *)stringRepresentation;
 - (NSString *)displayName;
 - (id)userJIDIfUserOrIncomingStatusJID;
@@ -95,19 +97,23 @@ NSArray<AZAChat *> *AZAChatList(void) {
         r.sortDescriptors = @[[NSSortDescriptor sortDescriptorWithKey:@"lastMessageDate" ascending:NO]];
         r.fetchLimit = 500;
         NSArray *a = [moc executeFetchRequest:r error:&e];
+        Class wrap = objc_getClass("WAMutableChatSession");          // el chat como lo usa WhatsApp: con nombre, JID y tema
+        if (![wrap respondsToSelector:@selector(newWithManagedChatSession:)]) wrap = nil;
         for (NSManagedObject *o in a) {
             if ([skip containsObject:o.objectID]) continue;
+            id w = wrap ? [wrap newWithManagedChatSession:o] : nil;
             AZAChat *c = [AZAChat new];
             c.other = [o valueForKey:@"contactJID"];
-            c.jid = AZAJidText(o) ?: c.other;
+            c.jid = AZAJidText(w) ?: c.other;
             if (!c.jid.length) continue;
-            NSString *n = OK(o, displayName) ? [(id)o displayName] : nil;
+            NSString *n = OK(w, displayName) ? [w displayName] : nil;
             if (![n isKindOfClass:NSString.class] || !n.length) n = has[@"partnerName"] ? [o valueForKey:@"partnerName"] : nil;
             c.name = [n isKindOfClass:NSString.class] && n.length ? n : [c.other componentsSeparatedByString:@"@"].firstObject;
             c.group = [[o valueForKey:@"sessionType"] intValue] == 1;
             NSString *id_ = o.objectID.URIRepresentation.lastPathComponent;        // "p123"
             c.pk = [id_ hasPrefix:@"p"] ? [id_ substringFromIndex:1].longLongValue : 0;
-            c.who = OK(o, chatJID) ? [(id)o chatJID] : nil;
+            c.who = OK(w, chatJID) ? [w chatJID] : nil;
+            c.session = w;
             [out addObject:c];
         }
         AZALog(@"💬 lista de chats: %lu (%lu bloqueados no se enseñan)", (unsigned long)out.count, (unsigned long)locked.count);

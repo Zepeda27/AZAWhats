@@ -7,6 +7,7 @@
 @property (nonatomic) long long pk;                           // número del chat en ChatStorage.sqlite
 @property (nonatomic) BOOL group;
 @property (nonatomic, readonly) UIImage *face;
+@property (nonatomic, strong) id session;                     // WAMutableChatSession
 @end
 
 #ifdef __cplusplus
