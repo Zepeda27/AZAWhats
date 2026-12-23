@@ -236,7 +236,7 @@ static NSString *AZAIconFor(NSString *key) {
             // Almacenamiento
             @"auto_clean": @"sparkles",
             // Avanzado
-            @"background_mode": @"bolt.horizontal", @"open_links": @"link",
+            @"background_mode": @"bolt.horizontal", @"wake_move": @"location.circle", @"wake_log": @"moon.zzz", @"open_links": @"link",
             @"auto_update": @"arrow.triangle.2.circlepath", @"aza_news": @"megaphone",
             @"update_auto": @"bell",
             @"write_unsaved": @"square.and.pencil", @"save_deleted_status": @"eye.trianglebadge.exclamationmark",
@@ -355,6 +355,8 @@ static NSString *AZAIconFor(NSString *key) {
         ]),
         S(L(@"Avanzado", @"Advanced"), @"gearshape", @[
             T(L(@"Revisar con WhatsApp cerrado", @"Check while WhatsApp is closed"), AZAAwakeText() ?: L(@"iOS lo despierta a ratos para ver si hay mensajes", @"iOS wakes it up now and then to look for messages"), @"background_mode", NO),
+            T(L(@"Despertarlo también al moverte", @"Wake it up when you move too"), L(@"Cuando cambias de lugar, unos 500 metros. No guarda dónde estás", @"When you change places, about 500 meters. It doesn't save where you are"), @"wake_move", NO),
+            BS(L(@"Qué lo despierta", @"What wakes it up"), L(@"Cuántas veces, a qué hora y por qué", @"How many times, when and why"), @"wake_log"),
             T(L(@"Abrir links en WhatsApp", @"Open links in WhatsApp"), L(@"Sin saltar a Safari", @"Without jumping to Safari"), @"open_links", YES),
             T(L(@"Guardar estados borrados", @"Keep deleted status"), L(@"Siguen visibles hasta que vencen", @"Stay visible until they expire"), @"save_deleted_status", NO),
             B(L(@"Escribir a número sin guardar", @"Message unsaved number"), @"write_unsaved"),
@@ -560,11 +562,23 @@ static NSDate *gDeclinedAt = nil;
             message:[AZATheme t:@"En la lista, mantén presionado un chat › Prestar solo este chat. Se puede leer, escribir y ver sus fotos; nada más. Para salir pide tu Face ID.\n\nSi tampoco quieres que salgan de WhatsApp a otra app, usa además Acceso Guiado (Ajustes › Accesibilidad)."
                              en:@"In the list, hold a chat › Lend only this chat. They can read, write and see its photos; nothing else. Leaving asks for your Face ID.\n\nIf you also don't want them to leave WhatsApp for another app, use Guided Access too (Settings › Accessibility)."]];
     }
+    if (sw.on && [row.key isEqualToString:@"wake_move"]) {
+        if (!AZAPrefSet(@"background_mode")) {                    // van juntas
+            [[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"background_mode"];
+            [[NSNotificationCenter defaultCenter] postNotificationName:kAZAPrefChanged object:@"background_mode"];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self buildModel]; [self.tableView reloadData]; });
+        }
+        AZAMoveAsk(^(BOOL ok) {
+            if (!ok) [self alert:[AZATheme t:@"Falta el permiso \"Siempre\"" en:@"The \"Always\" permission is missing"]
+                         message:[AZATheme t:@"iOS solo despierta a WhatsApp al moverte si tiene la ubicación en \"Siempre\": Ajustes del iPhone › Apps › WhatsApp › Ubicación."
+                                          en:@"iOS only wakes WhatsApp when you move if its location is set to \"Always\": iPhone Settings › Apps › WhatsApp › Location."]];
+        });
+    }
     if (sw.on && [row.key isEqualToString:@"background_mode"]) {
         BOOL can = UIApplication.sharedApplication.backgroundRefreshStatus == UIBackgroundRefreshStatusAvailable;
         [self alert:can ? [AZATheme t:@"iOS decide cuándo" en:@"iOS decides when"] : [AZATheme t:@"Falta un permiso" en:@"A permission is missing"]
-            message:can ? [AZATheme t:@"Sal de WhatsApp normal, sin cerrarlo deslizando hacia arriba: si lo cierras así, iOS ya no lo despierta. Aquí mismo verás cuántas veces lo despertó."
-                                           en:@"Leave WhatsApp normally, without swiping it away: if you do, iOS won't wake it up. You'll see here how many times it did."]
+            message:can ? [AZATheme t:@"Sal de WhatsApp normal, sin cerrarlo deslizando hacia arriba: si lo cierras así, iOS ya no lo despierta. En \"Qué lo despierta\" verás cuántas veces lo hizo."
+                                           en:@"Leave WhatsApp normally, without swiping it away: if you do, iOS won't wake it up. You'll see how many times it did in \"What wakes it up\"."]
                         : [AZATheme t:@"Préndelo en Ajustes del iPhone › General › Actualización en segundo plano, y ahí también en WhatsApp." en:@"Turn it on in iPhone Settings › General › Background App Refresh, and for WhatsApp there too."]];
     }
     if (sw.on && [row.key isEqualToString:@"intruder_photo"]) {
@@ -653,6 +667,7 @@ static NSDate *gDeclinedAt = nil;
 }
 - (void)waiting      { [self azaPush:[AZAWaitingController new]]; }
 - (void)time_capsule { [self azaPush:[AZACapsulesController new]]; }
+- (void)wake_log     { [self azaPush:[AZAWakesController new]]; }
 - (void)pins_list    { [self azaPush:[AZAPinsController new]]; }
 - (void)keyword_list { [self azaPush:[AZAWordsController new]]; }
 - (void)undo_secs {
