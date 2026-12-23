@@ -180,17 +180,19 @@ __attribute__((constructor)) static void AZAAlertsLoad(void) {
 #pragma mark - Letrerito
 
 @interface AZAToastView : UIVisualEffectView
-@property (nonatomic, copy) void (^tap)(void);
+@property (nonatomic, copy) void (^tap)(void), (^press)(void);
 @end
 @implementation AZAToastView
 - (void)go { void (^t)(void) = self.tap; [self away]; if (t) t(); }
+- (void)pressed { void (^p)(void) = self.press; [self away]; if (p) p(); }
 - (void)away {
-    self.tap = nil;
+    self.tap = self.press = nil;
     [UIView animateWithDuration:0.25 animations:^{ self.alpha = 0; self.transform = CGAffineTransformMakeTranslation(0, -30); } completion:^(BOOL f) { [self removeFromSuperview]; }];
 }
 @end
 
-void AZAToast(NSString *icon, NSString *title, NSString *info, void (^tap)(void)) {
+void AZAToast(NSString *icon, NSString *title, NSString *info, void (^tap)(void)) { AZAToastButton(icon, title, info, tap, nil, nil, 6); }
+void AZAToastButton(NSString *icon, NSString *title, NSString *info, void (^tap)(void), NSString *button, void (^press)(void), double secs) {
     static __weak AZAToastView *last;
     [last removeFromSuperview];
     UIWindow *w = AZAWindow();
@@ -202,7 +204,20 @@ void AZAToast(NSString *icon, NSString *title, NSString *info, void (^tap)(void)
     NSMutableArray *text = [NSMutableArray arrayWithObject:AZAText(title, 15, UIFontWeightSemibold, UIColor.labelColor)];
     if (info.length) [text addObject:AZAText(info, 13, UIFontWeightRegular, UIColor.secondaryLabelColor)];
     NSMutableArray *row = [NSMutableArray arrayWithObjects:AZASymbol(icon, [AZATheme accent]), AZAStack(UILayoutConstraintAxisVertical, 2, text), nil];
-    if (tap) [row addObject:AZAArrow()];
+    if (button.length) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        [b setTitle:button forState:UIControlStateNormal];
+        [b setTitleColor:AZAInkOn([AZATheme accent]) forState:UIControlStateNormal];
+        b.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold];
+        b.backgroundColor = [AZATheme accent];
+        b.contentEdgeInsets = UIEdgeInsetsMake(0, 16, 0, 16);
+        b.layer.cornerRadius = 18;
+        [b.heightAnchor constraintEqualToConstant:36].active = YES;
+        AZAKeep(b);
+        v.press = press;
+        [b addTarget:v action:@selector(pressed) forControlEvents:UIControlEventTouchUpInside];
+        [row addObject:b];
+    } else if (tap) [row addObject:AZAArrow()];
     UIStackView *st = AZAStack(UILayoutConstraintAxisHorizontal, 12, row);
     st.translatesAutoresizingMaskIntoConstraints = v.translatesAutoresizingMaskIntoConstraints = NO;
     [v.contentView addSubview:st];
@@ -219,5 +234,5 @@ void AZAToast(NSString *icon, NSString *title, NSString *info, void (^tap)(void)
                      animations:^{ v.alpha = 1; v.transform = CGAffineTransformIdentity; } completion:nil];
     UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, title);
     __weak AZAToastView *me = v;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [me away]; });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(secs * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [me away]; });
 }

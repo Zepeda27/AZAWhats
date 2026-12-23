@@ -12,6 +12,8 @@ void AZARemind(NSString *key, NSString *title, NSString *body, NSDate *when, NSD
 void AZAUnremind(NSString *key);
 void AZAOnAlert(NSString *prefix, void (^tapped)(NSDictionary *info));      // al tocar un aviso cuya llave empieza así
 void AZAToast(NSString *icon, NSString *title, NSString *info, void (^tap)(void));
+// Con un botón a la derecha y el tiempo que se queda; tap es tocar lo demás
+void AZAToastButton(NSString *icon, NSString *title, NSString *info, void (^tap)(void), NSString *button, void (^press)(void), double secs);
 NSString *AZASpan(NSTimeInterval seconds);                                  // "5 min", "3 h", "2 días"
 #ifdef __cplusplus
 }

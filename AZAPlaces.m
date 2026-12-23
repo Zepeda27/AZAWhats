@@ -9,6 +9,7 @@
 #import "AZALog.h"
 #import <MapKit/MapKit.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 
 // =====================================================================
 // AZAWhats — Ubicación
@@ -124,19 +125,32 @@ static UIViewController *AZATop(void) {
     while (t.presentedViewController && !t.presentedViewController.isBeingDismissed) t = t.presentedViewController;
     return t;
 }
+// WhatsApp no deja compartir "en tiempo real" desde un teléfono vinculado, solo desde el principal
+// (WALocationSharingEligibility isDeviceEligibleForLiveLocation). Ahí la ruta sirve para "ubicación actual".
+static BOOL AZALinked(void) {
+    id ctx = AZAWAContext();
+    SEL s = NSSelectorFromString(@"isCompanionDevice");
+    return [ctx respondsToSelector:s] && ((BOOL (*)(id, SEL))objc_msgSend)(ctx, s);
+}
+static void AZATurn(NSString *key, BOOL on);
+static void AZAFakeOff(void) {
+    for (NSString *k in @[@"fake_route", @"fake_location"]) if ([PREFS boolForKey:k]) AZATurn(k, NO);
+    AZALog(@"📍 ubicación falsa: apagada desde el aviso");
+    AZAToast(@"location.fill", T(@"Ya sale tu ubicación real", @"Your real location is back"), T(@"Espera a que el mapa se mueva a donde estás y ahí envíala.", @"Wait for the map to move to where you are, then send it."), nil);
+}
 // Al entrar a "Enviar ubicación": que nadie comparta la falsa (o la verdadera) sin darse cuenta
 static void (*oShare)(id, SEL, BOOL);
 static void nShare(UIViewController *self, SEL _cmd, BOOL animated) {
     oShare(self, _cmd, animated);
     if (!AZAFakeOn()) return;
     BOOL route = AZARouteOn();
-    AZAToast(route ? @"location.north.line" : @"mappin.and.ellipse", route ? T(@"Ruta falsa activa", @"Fake route active") : T(@"Ubicación falsa activa", @"Fake location active"),
+    AZAToastButton(route ? @"location.north.line" : @"mappin.and.ellipse", route ? T(@"Ruta falsa activa", @"Fake route active") : T(@"Ubicación falsa activa", @"Fake location active"),
              [NSString stringWithFormat:T(@"%@. Toca para cambiarla.", @"%@. Tap to change it."), AZAFakeState(route ? @"fake_route" : @"fake_location")], ^{
         UIViewController *vc = route ? [AZARouteController new] : AZAFakePlaceScreen();
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
         vc.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:nav action:NSSelectorFromString(@"dismissAZA")];
         [AZATop() presentViewController:nav animated:YES completion:nil];
-    });
+    }, T(@"Apagar", @"Turn off"), ^{ AZAFakeOff(); }, 10);
 }
 
 BOOL AZAFakeReady(NSString *key) { return [key isEqual:@"fake_route"] ? AZARoute() != nil : AZAIsPlace([PREFS dictionaryForKey:kPlace]); }
@@ -176,7 +190,10 @@ __attribute__((constructor)) static void AZAPlacesLoad(void) {
     [NSNotificationCenter.defaultCenter addObserverForName:kAZAPrefChanged object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
         if (![@[@"fake_location", @"fake_route"] containsObject:n.object ?: @""]) return;
         AZALog(@"📍 ubicación falsa: %@", AZARouteOn() ? @"ruta" : AZAFakeOn() ? @"fija" : @"no");
-        for (CLLocationManager *x in gLive.allObjects) AZAGive(x);
+        for (CLLocationManager *x in gLive.allObjects) {
+            if (AZAFakeOn()) { AZAGive(x); continue; }
+            oStop(x, @selector(stopUpdatingLocation)); oStart(x, @selector(startUpdatingLocation));      // que iOS diga ya la verdadera, aunque el teléfono no se mueva
+        }
         AZATick();
     }];
 }
@@ -379,8 +396,14 @@ static void AZAUsePlace(NSDictionary *p) {
 }
 UIViewController *AZAFakePlaceScreen(void) {
     NSDictionary *p = [PREFS dictionaryForKey:kPlace];
-    return AZAPick(T(@"Usar este lugar", @"Use this place"), AZAIsPlace(p) ? p : nil, T(@"Sale en \"ubicación actual\" y en \"tiempo real\". Solo cambia dentro de WhatsApp.", @"Used for \"current\" and \"live\" location. Only changes inside WhatsApp."),
+    AZAMapPicker *m = AZAPick(T(@"Usar este lugar", @"Use this place"), AZAIsPlace(p) ? p : nil, T(@"Sale en \"ubicación actual\" y en \"tiempo real\". Solo cambia dentro de WhatsApp.", @"Used for \"current\" and \"live\" location. Only changes inside WhatsApp."),
                    ^(AZAMapPicker *me, NSDictionary *place) { AZAUsePlace(place); AZALeave(me); });
+    if (AZAPrefSet(@"fake_location")) {
+        __weak AZAMapPicker *w = m;
+        m.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithPrimaryAction:[UIAction actionWithTitle:T(@"Apagar", @"Turn off") image:nil identifier:nil handler:^(UIAction *a) { AZAFakeOff(); if (w) AZALeave(w); }]];
+        m.navigationItem.rightBarButtonItem.tintColor = UIColor.systemRedColor;
+    }
+    return m;
 }
 
 #pragma mark - Ruta
@@ -477,7 +500,8 @@ UIViewController *AZAFakePlaceScreen(void) {
     [PREFS setObject:@{ @"from": _from, @"to": _to, @"pts": _pts, @"len": @(_len), @"kmh": @(_kmh), @"straight": @(_straight), @"start": NSDate.date } forKey:kRoute];
     AZATurn(@"fake_route", YES);
     AZALog(@"📍 ruta: %.1f km a %.0f km/h, %lu puntos", _len / 1000, _kmh, (unsigned long)_pts.count / 2);
-    AZAToast(@"location.north.line", T(@"Ruta en marcha", @"Route started"), T(@"Ahora comparte tu ubicación en tiempo real en el chat.", @"Now share your live location in the chat."), nil);
+    AZAToast(@"location.north.line", T(@"Ruta en marcha", @"Route started"), AZALinked() ? T(@"Este teléfono está vinculado: manda tu \"ubicación actual\" y saldrá por donde vas.", @"This is a linked phone: send your \"current location\" and it will show where you are on the way.")
+                                                                                                                 : T(@"Ahora comparte tu ubicación en tiempo real en el chat.", @"Now share your live location in the chat."), nil);
     AZALeave(self);
 }
 - (void)stop { AZATurn(@"fake_route", NO); [self.tableView reloadData]; }
@@ -485,6 +509,8 @@ UIViewController *AZAFakePlaceScreen(void) {
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 2; }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? 3 : (_pts ? 2 : 1) + (AZARouteOn() ? 1 : 0); }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
+    if (s && AZALinked()) return T(@"WhatsApp solo deja compartir \"en tiempo real\" desde el teléfono principal, y este está vinculado. Aquí puedes mandar tu \"ubicación actual\": cada vez que la mandes saldrá el punto por donde va la ruta.",
+                                   @"WhatsApp only allows \"live\" sharing from the main phone, and this one is linked. Here you can send your \"current location\": each time, it shows where the route is.");
     return s == 0 ? nil : T(@"Al llegar, se queda en el destino. Si WhatsApp está cerrado del todo no avanza en el chat; al volver a abrirlo sigue donde tocaría.",
                             @"On arrival it stays at the destination. If WhatsApp is fully closed it won't move in the chat; when reopened it continues where it should be.");
 }
