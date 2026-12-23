@@ -7,8 +7,8 @@ static NSString *const kAZAPrefChanged = @"AZAPrefChanged";
 // y no se pueden activar. Al conectar una, quitarla de esta lista.
 static inline NSArray<NSString *> *AZAPendingKeys(void) {
     return @[
-            @"scheduled_avail", @"exceptions", @"auto_reply",
-            @"translator", @"time_capsule", @"chat_stats", @"search_by_date", @"self_destruct",
+            @"auto_reply",
+            @"translator", @"time_capsule", @"search_by_date", @"self_destruct",
             @"audio_speed", @"file_viewer", @"transcribe_audio", @"pip_video",
             @"chat_bubble", @"intruder_photo", @"emergency_wipe",
             @"theme_per_chat", @"sounds", @"fake_location",
@@ -27,9 +27,19 @@ static inline NSArray<NSString *> *AZAGhostKeys(void) {
     return @[ @"hide_typing", @"hide_bluetick", @"hide_online", @"hide_audio_mic", @"status_stealth" ];
 }
 
-// ¿Está activa esta opción? Las de privacidad también cuentan si el Modo Fantasma está prendido.
-static inline BOOL AZAPrefOn(NSString *key) {
+#ifdef __cplusplus
+extern "C" {
+#endif
+BOOL AZAScheduleOn(NSString *key);        // AZAPrivacy.m: lo oculta el horario en este momento
+#ifdef __cplusplus
+}
+#endif
+
+// ¿La persona la tiene prendida en el menú? Las de privacidad también cuentan con el Modo Fantasma.
+static inline BOOL AZAPrefSet(NSString *key) {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     if ([d boolForKey:key]) return YES;
     return [d boolForKey:@"ghost_mode"] && [AZAGhostKeys() containsObject:key];
 }
+// ¿Está activa ahora? Lo del menú, o lo que toca por horario.
+static inline BOOL AZAPrefOn(NSString *key) { return AZAPrefSet(key) || AZAScheduleOn(key); }

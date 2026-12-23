@@ -3,6 +3,7 @@
 #import "AZAFonts.h"
 #import "AZALog.h"
 #import <objc/runtime.h>
+#import <objc/message.h>
 
 // =====================================================================
 // AZAWhats — Temas y colores (color de acento)
@@ -110,6 +111,51 @@ static void AZAHookColor(const char *cls, SEL s, IMP to, IMP *old) {
     if ([c instancesRespondToSelector:s]) MSHookMessageEx(c, s, to, old);
 }
 
+// Filtros de Chats (Todos, No leídos…): el elegido va en verde oscuro con letra verde clara.
+// Se le cambia solo el tono; lo claro sigue claro y lo oscuro, oscuro.
+static BOOL AZAGreenish(UIColor *c) {
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    return [c getRed:&r green:&g blue:&b alpha:&a] && a > 0.08 && g > r * 1.1 && g > b * 1.08 && g - MIN(r, b) > 0.06;
+}
+static UIColor *AZATone(UIColor *c) {
+    CGFloat h, s, v, a, h2, s2, v2, a2;
+    if (![c getHue:&h saturation:&s brightness:&v alpha:&a] || ![gAccent getHue:&h2 saturation:&s2 brightness:&v2 alpha:&a2]) return c;
+    return [UIColor colorWithHue:h2 saturation:MIN(1, s * MIN(1.25, s2 * 1.4)) brightness:v < 0.5 ? MIN(1, v * 1.15) : v alpha:a];
+}
+static void AZAPaintChip(UIView *v, int depth) {
+    UITraitCollection *tc = v.traitCollection;
+    UIColor *back = [v.backgroundColor resolvedColorWithTraitCollection:tc];
+    if (AZAGreenish(back)) v.backgroundColor = AZATone(back);
+    if (v.layer.borderWidth > 0 && v.layer.borderColor) {
+        UIColor *line = [UIColor colorWithCGColor:v.layer.borderColor];
+        if (AZAGreenish(line)) v.layer.borderColor = AZATone(line).CGColor;
+    }
+    if ([v isKindOfClass:UILabel.class]) {
+        UIColor *ink = [((UILabel *)v).textColor resolvedColorWithTraitCollection:tc];
+        if (AZAGreenish(ink)) ((UILabel *)v).textColor = AZATone(ink);
+    } else if ([v isKindOfClass:UIImageView.class]) {
+        UIColor *ink = [v.tintColor resolvedColorWithTraitCollection:tc];
+        if (AZAGreenish(ink)) v.tintColor = AZATone(ink);
+    } else if ([v isKindOfClass:UIVisualEffectView.class]) {
+        UIVisualEffect *fx = ((UIVisualEffectView *)v).effect;
+        SEL get = @selector(tintColor), put = @selector(setTintColor:);
+        if ([fx respondsToSelector:get] && [fx respondsToSelector:put]) {
+            UIColor *tint = [((UIColor *(*)(id, SEL))objc_msgSend)(fx, get) resolvedColorWithTraitCollection:tc];
+            if (AZAGreenish(tint)) {
+                UIVisualEffect *own = [fx copy];
+                ((void (*)(id, SEL, UIColor *))objc_msgSend)(own, put, AZATone(tint));
+                ((UIVisualEffectView *)v).effect = own;
+            }
+        }
+    }
+    if (depth > 0) for (UIView *s in v.subviews) AZAPaintChip(s, depth - 1);
+}
+static void (*oChip)(id, SEL);
+static void nChip(UIView *self, SEL _cmd) {
+    oChip(self, _cmd);
+    if (gAccent && !AZAGreenish(gAccent)) AZAPaintChip(self, 5);     // con un tema verde ya combina (y no se repite sin fin)
+}
+
 // El + se vuelve a mirar cada vez que aparece Chats
 @interface WAChatListViewController : UIViewController
 - (UIBarButtonItem *)chatListNavigationComposeButton;
@@ -198,6 +244,7 @@ static void AZARepaintBars(void) {        // al cambiar de tema, sin tener que c
     AZAAccentReload();
     %init;
     AZAHookColor("UIButtonConfiguration", @selector(setBaseBackgroundColor:), (IMP)nBase, (IMP *)&oBase);
+    AZAHookColor("_TtC11WDSControlsP33_871E2A4076591101AD4EC8A2A94FDE1C11ChipControl", @selector(layoutSubviews), (IMP)nChip, (IMP *)&oChip);
     AZAHookColor("UIGlassEffect", @selector(setTintColor:), (IMP)nGlass, (IMP *)&oGlass);
     [[NSNotificationCenter defaultCenter]
         addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil

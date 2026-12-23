@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "AZAPrefs.h"
+#import "AZAPrivacy.h"
 #import "AZATheme.h"
 #import "AZALog.h"
 #import "AZAStorage.h"
@@ -24,7 +25,7 @@
 // ---------------------------------------------------------------------
 static BOOL (*gPlayedOrig)(id, SEL) = NULL;
 static BOOL AZANeedsPlayed(id self, SEL _cmd) {
-    if (AZAPrefOn(@"hide_audio_mic") && [self respondsToSelector:@selector(isPTT)] && [self isPTT]) return NO;
+    if ([self respondsToSelector:@selector(isPTT)] && [self isPTT] && AZAHideFor(@"hide_audio_mic", self)) return NO;
     return gPlayedOrig ? gPlayedOrig(self, _cmd) : NO;
 }
 

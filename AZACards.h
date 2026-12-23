@@ -5,6 +5,7 @@
 extern "C" {
 #endif
 UIColor *AZAHex(uint32_t c);
+UIColor *AZAInkOn(UIColor *back);                                     // letra que se lea sobre ese color
 UILabel *AZAText(NSString *s, CGFloat size, UIFontWeight w, UIColor *c);
 UIStackView *AZAStack(UILayoutConstraintAxis axis, CGFloat gap, NSArray *views);
 void AZAKeep(UIView *v);                                              // que no se encoja ni se estire a lo ancho

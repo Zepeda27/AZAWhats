@@ -25,12 +25,6 @@ static NSString *AZAWhen(NSDate *d, BOOL time) {
     return s.length ? [[s substringToIndex:1].localizedUppercaseString stringByAppendingString:[s substringFromIndex:1]] : @"";
 }
 
-static UIColor *AZAInk(UIColor *back) {           // letra que se lea sobre ese color
-    CGFloat r = 0, g = 0, b = 0, a = 0;
-    [back getRed:&r green:&g blue:&b alpha:&a];
-    return 0.299 * r + 0.587 * g + 0.114 * b > 0.55 ? UIColor.blackColor : UIColor.whiteColor;
-}
-
 typedef NS_ENUM(NSInteger, AZASec) { AZASecNow, AZASecWhere, AZASecWhat, AZASecHow, AZASecRestore, AZASecHand, AZASecCount };
 enum { kChats = 0xFFB454, kMedia = 0x2D9CFF, kCalls = 0xE23BE8, kGood = 0x3DDC5B, kSoon = 0xFF9F2E };
 
@@ -81,7 +75,7 @@ enum { kChats = 0xFFB454, kMedia = 0x2D9CFF, kCalls = 0xE23BE8, kGood = 0x3DDC5B
     [_go setTitle:_wasRunning ? T(@"Detener", @"Stop") : T(@"Respaldar ahora", @"Back up now") forState:UIControlStateNormal];
     _go.enabled = on;
     _go.backgroundColor = _wasRunning ? UIColor.systemRedColor : on ? [AZATheme accent] : [AZATheme separator];
-    [_go setTitleColor:_wasRunning ? UIColor.whiteColor : AZAInk([AZATheme accent]) forState:UIControlStateNormal];
+    [_go setTitleColor:_wasRunning ? UIColor.whiteColor : AZAInkOn([AZATheme accent]) forState:UIControlStateNormal];
     [_go setTitleColor:UIColor.secondaryLabelColor forState:UIControlStateDisabled];
 }
 - (void)startStop {

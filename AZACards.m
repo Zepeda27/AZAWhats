@@ -4,6 +4,11 @@
 // AZAWhats — Piezas de las pantallas de tarjetas
 
 UIColor *AZAHex(uint32_t c) { return [UIColor colorWithRed:(c >> 16) / 255.0 green:((c >> 8) & 255) / 255.0 blue:(c & 255) / 255.0 alpha:1]; }
+UIColor *AZAInkOn(UIColor *back) {
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    [back getRed:&r green:&g blue:&b alpha:&a];
+    return 0.299 * r + 0.587 * g + 0.114 * b > 0.55 ? UIColor.blackColor : UIColor.whiteColor;
+}
 UILabel *AZAText(NSString *s, CGFloat size, UIFontWeight w, UIColor *c) {
     UILabel *l = [UILabel new];
     l.text = s; l.font = [UIFont systemFontOfSize:size weight:w]; l.textColor = c; l.numberOfLines = 0;

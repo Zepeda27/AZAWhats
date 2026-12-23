@@ -14,6 +14,8 @@
 #import "AZAProfile.h"
 #import "AZABackup.h"
 #import "AZATabs.h"
+#import "AZAPrivacy.h"
+#import "AZAStats.h"
 
 // Tipos de fila
 typedef NS_ENUM(NSInteger, AZARowType) {
@@ -160,6 +162,7 @@ static AZARow *T(NSString *title, NSString *sub, NSString *key, BOOL gold) {
 static AZARow *B(NSString *title, NSString *key) {
     AZARow *r = [AZARow new]; r.type = AZARowButton; r.title = title; r.key = key; return r;
 }
+static AZARow *BS(NSString *title, NSString *sub, NSString *key) { AZARow *r = B(title, key); r.subtitle = sub; return r; }
 static AZASection *S(NSString *header, NSString *icon, NSArray *rows) {
     AZASection *s = [AZASection new]; s.header = header; s.icon = icon;
     // Primero lo que ya funciona; lo pendiente, al final
@@ -240,8 +243,8 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Ocultar \"en línea\"", @"Hide \"online\""), nil, @"hide_online", NO),
             T(L(@"Audios sin micrófono azul", @"Listen audio silently"), L(@"No avisa que escuchaste la nota de voz", @"Won't tell them you played it"), @"hide_audio_mic", NO),
             T(L(@"Modo Fantasma", @"Ghost Mode"), L(@"Toda la privacidad de golpe", @"All privacy at once"), @"ghost_mode", YES),
-            T(L(@"Disponibilidad programada", @"Scheduled availability"), nil, @"scheduled_avail", NO),
-            B(L(@"Excepciones por contacto", @"Per-contact exceptions"), @"exceptions"),
+            BS(L(@"Disponibilidad programada", @"Scheduled availability"), AZAScheduleText() ?: L(@"Ocultarte solo a ciertas horas", @"Hide only at certain times"), @"scheduled_avail"),
+            BS(L(@"Excepciones por contacto", @"Per-contact exceptions"), L(@"A quién sí le muestras el visto azul", @"Who does see your blue ticks"), @"exceptions"),
         ]),
         S(L(@"Estados", @"Status"), @"circle.dashed", @[
             T(L(@"Ver sin que se note", @"View without a trace"), nil, @"status_stealth", NO),
@@ -271,7 +274,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Traductor en el chat (ES/EN)", @"In-chat translator (ES/EN)"), nil, @"translator", NO),
             T(L(@"Cápsula del tiempo", @"Time capsule"), nil, @"time_capsule", NO),
             T(L(@"Ampliar límite de reenvío", @"Raise forward limit"), L(@"Hasta 20 chats a la vez", @"Up to 20 chats at once"), @"unlimited_forward", NO),
-            B(L(@"Estadísticas del chat", @"Chat statistics"), @"chat_stats"),
+            BS(L(@"Estadísticas del chat", @"Chat statistics"), L(@"Cuántos mensajes, de quién y a qué horas", @"How many messages, from whom and when"), @"chat_stats"),
             T(L(@"Buscar por fecha", @"Search by date"), nil, @"search_by_date", NO),
             T(L(@"Autodestruir sin aviso", @"Self-destruct, no notice"), nil, @"self_destruct", NO),
         ]),
@@ -413,7 +416,7 @@ static NSDate *gDeclinedAt = nil;
     cell.title.text = sec.header;
     NSInteger on = 0;
     for (AZARow *r in sec.rows)
-        if (r.type == AZARowToggle && !AZAPending(r.key) && AZAPrefOn(r.key)) on++;
+        if (r.type == AZARowToggle && !AZAPending(r.key) && AZAPrefSet(r.key)) on++;
     cell.value.text = on ? [NSString stringWithFormat:@"%ld", (long)on] : nil;
     [cell setSymbol:sec.icon];
     [cell showArrow];
@@ -441,7 +444,7 @@ static NSDate *gDeclinedAt = nil;
     if (row.type == AZARowToggle) {
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         UISwitch *sw = [UISwitch new];
-        sw.on = AZAPrefOn(row.key);
+        sw.on = AZAPrefSet(row.key);
         // Con el Modo Fantasma prendido, sus opciones se ven activas y fijas
         sw.enabled = !([[NSUserDefaults standardUserDefaults] boolForKey:@"ghost_mode"]
                        && [AZAGhostKeys() containsObject:row.key]);
@@ -546,6 +549,9 @@ static NSDate *gDeclinedAt = nil;
 - (void)openCert    { [self azaOpenURL:@"https://t.me/Zfull27"]; }
 - (void)openGithub  { [self azaOpenURL:@"https://github.com/Zepeda27/AZAWhats"]; }
 - (void)aza_news    { [self azaPush:[AZANewsController new]]; }
+- (void)scheduled_avail { [self azaPush:[AZAScheduleController new]]; }
+- (void)exceptions   { [self azaPush:[AZAExceptionsController new]]; }
+- (void)chat_stats   { [self azaPush:[AZAStatsController new]]; }
 - (void)nav_bar      { [self azaPush:[AZATabsController new]]; }
 - (void)status_saved { [self azaPush:[AZAStatusVaultController new]]; }
 - (void)calls_list   { [self azaPush:[AZACallsController new]]; }
