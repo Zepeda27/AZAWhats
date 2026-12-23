@@ -279,7 +279,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Respuestas rápidas", @"Quick replies"), L(@"Escribe /palabra y un espacio", @"Type /word and a space"), @"quick_replies", NO),
             B(L(@"Editar respuestas rápidas", @"Edit quick replies"), @"quick_list"),
             T(L(@"Respuestas automáticas", @"Auto replies"), nil, @"auto_reply", NO),
-            T(L(@"Traductor en el chat (ES/EN)", @"In-chat translator (ES/EN)"), nil, @"translator", NO),
+            T(L(@"Traducir al enviar", @"Translate before sending"), L(@"Mantén presionado el botón de enviar y elige el idioma", @"Hold the send button and pick a language"), @"translator", NO),
             T(L(@"Ampliar límite de reenvío", @"Raise forward limit"), L(@"Hasta 20 chats a la vez", @"Up to 20 chats at once"), @"unlimited_forward", NO),
             BS(L(@"Estadísticas del chat", @"Chat statistics"), L(@"Cuántos mensajes, de quién y a qué horas", @"How many messages, from whom and when"), @"chat_stats"),
             T(L(@"Autodestruir sin aviso", @"Self-destruct, no notice"), nil, @"self_destruct", NO),

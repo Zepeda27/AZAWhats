@@ -1,0 +1,11 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-ios ]
+install-name:    '/System/Library/Frameworks/_Translation_SwiftUI.framework/_Translation_SwiftUI'
+current-version: 1
+compatibility-version: 0
+exports:
+  - targets:     [ arm64-ios ]
+    symbols:     [ '_$s7SwiftUI4ViewP013_Translation_aB0E15translationTask_6actionQr0D00D7SessionC13ConfigurationVSg_yAIYactF',
+                   '_$s7SwiftUI4ViewP013_Translation_aB0E15translationTask_6actionQr0D00D7SessionC13ConfigurationVSg_yAIYactFQOMQ' ]
+...

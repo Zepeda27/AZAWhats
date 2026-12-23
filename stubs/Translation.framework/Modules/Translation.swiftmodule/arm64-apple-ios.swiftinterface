@@ -1,0 +1,20 @@
+// swift-interface-format-version: 1.0
+// swift-compiler-version: Apple Swift version 5.8
+// swift-module-flags: -target arm64-apple-ios14.0 -enable-library-evolution -swift-version 5 -enforce-exclusivity=checked -O -module-name Translation
+import Foundation
+import Swift
+import _Concurrency
+@available(iOS 18.0, *)
+@_hasMissingDesignatedInitializers public class TranslationSession {
+  public struct Configuration : Swift.Equatable {
+    public init(source: Foundation.Locale.Language? = nil, target: Foundation.Locale.Language? = nil)
+    public static func == (a: Translation.TranslationSession.Configuration, b: Translation.TranslationSession.Configuration) -> Swift.Bool
+  }
+  public struct Response {
+    public var targetText: Swift.String {
+      get
+    }
+  }
+  public func translate(_ string: Swift.String) async throws -> Translation.TranslationSession.Response
+  @objc deinit
+}
