@@ -40,7 +40,30 @@ static void AZASaveException(NSString *jid, NSDictionary *x) {
 }
 NSInteger AZAExceptionCount(void) { return (NSInteger)AZAExceptions().count; }
 
+static NSSet<NSString *> *gQuiet;
+void AZAQuietSet(NSString *jid, NSString *other) {
+    NSMutableSet *s = [NSMutableSet set];
+    for (NSString *k in @[jid ?: @"", other ?: @""]) if (k.length) [s addObject:k];
+    [gLock lock]; gQuiet = s.count ? s : nil; [gLock unlock];
+}
+BOOL AZAQuiet(id who) {
+    [gLock lock]; NSSet *q = gQuiet; [gLock unlock];
+    if (!q || !who) return NO;
+    NSString *jid = nil;
+    @try { jid = AZAJidText(who); } @catch (__unused NSException *e) {}
+    return jid && [q containsObject:jid];
+}
+BOOL AZAQuietOnly(id chats) {
+    [gLock lock]; BOOL on = gQuiet != nil; [gLock unlock];
+    if (!on || !chats) return NO;
+    if (![chats conformsToProtocol:@protocol(NSFastEnumeration)]) return AZAQuiet(chats);
+    BOOL any = NO;
+    for (id c in chats) { any = YES; if (!AZAQuiet(c)) return NO; }
+    return any;
+}
+
 BOOL AZAHideFor(NSString *key, id who) {
+    if (AZAQuiet(who) && [@[@"hide_bluetick", @"hide_typing", @"hide_audio_mic"] containsObject:key]) return YES;
     [gLock lock]; NSDictionary *all = gExc; [gLock unlock];
     if (all && who) {
         NSString *jid = nil;

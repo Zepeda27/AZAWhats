@@ -38,26 +38,32 @@ static BOOL AZAHideTicks(id chats) {
 
 // ---- Ocultar visto azul: ruta al abrir el chat (marcar leído) ----
 - (BOOL)markChatSessions:(id)cs read:(BOOL)read sendReadReceipts:(BOOL)send error:(id *)err {
+    if (read && AZAQuietOnly(cs)) return YES;                 // leer sin marcar: sigue como no leído
     if (send && AZAHideTicks(cs)) send = NO;
     return %orig(cs, read, send, err);
 }
 - (BOOL)markChatSessions:(id)cs read:(BOOL)read sendReadReceipts:(BOOL)send peripheralDeviceOrigin:(NSInteger)origin error:(id *)err {
+    if (read && AZAQuietOnly(cs)) return YES;                 // leer sin marcar: sigue como no leído
     if (send && AZAHideTicks(cs)) send = NO;
     return %orig(cs, read, send, origin, err);
 }
 - (BOOL)markChatSessions:(id)cs read:(BOOL)read sendReadReceipts:(BOOL)send isMarkedByUser:(BOOL)user error:(id *)err {
+    if (read && AZAQuietOnly(cs)) return YES;                 // leer sin marcar: sigue como no leído
     if (send && AZAHideTicks(cs)) send = NO;
     return %orig(cs, read, send, user, err);
 }
 - (BOOL)markChatSessions:(id)cs read:(BOOL)read sendReadReceipts:(BOOL)send isMarkedByUser:(BOOL)user peripheralDeviceOrigin:(NSInteger)origin error:(id *)err {
+    if (read && AZAQuietOnly(cs)) return YES;                 // leer sin marcar: sigue como no leído
     if (send && AZAHideTicks(cs)) send = NO;
     return %orig(cs, read, send, user, origin, err);
 }
 - (BOOL)markChatSessions:(id)cs read:(BOOL)read sendReadReceipts:(BOOL)send readSource:(NSInteger)src error:(id *)err {
+    if (read && AZAQuietOnly(cs)) return YES;                 // leer sin marcar: sigue como no leído
     if (send && AZAHideTicks(cs)) send = NO;
     return %orig(cs, read, send, src, err);
 }
 - (BOOL)markChatSessions:(id)cs read:(BOOL)read sendReadReceipts:(BOOL)send readSource:(NSInteger)src peripheralDeviceOrigin:(NSInteger)origin error:(id *)err {
+    if (read && AZAQuietOnly(cs)) return YES;                 // leer sin marcar: sigue como no leído
     if (send && AZAHideTicks(cs)) send = NO;
     return %orig(cs, read, send, src, origin, err);
 }
@@ -68,6 +74,15 @@ static BOOL AZAHideTicks(id chats) {
     %orig;
 }
 - (void)sendReadReceiptsForMessagesBeforeAndIncludingMessage:(id)msg inChatSession:(id)cs isMarkedByUser:(BOOL)user peripheralDeviceOrigin:(NSInteger)origin {
+    if (AZAHideTicks(cs)) return;
+    %orig;
+}
+
+- (void)sendReadReceiptsForMessagesBeforeAndIncludingMessage:(id)msg inChatSession:(id)cs readSource:(NSInteger)src {
+    if (AZAHideTicks(cs)) return;
+    %orig;
+}
+- (void)sendReadReceiptsForMessagesBeforeAndIncludingMessage:(id)msg inChatSession:(id)cs readSource:(NSInteger)src peripheralDeviceOrigin:(NSInteger)origin {
     if (AZAHideTicks(cs)) return;
     %orig;
 }

@@ -76,6 +76,12 @@ static void AZAGo(AZAChat *chat, NSString *text) {
     } @catch (NSException *e) { AZALog(@"💬 abrir chat: %@", e.name); }
 }
 
+void AZAOpenSession(id session) {
+    AZAChat *c = [AZAChat new];
+    c.session = session;
+    if (session) AZAGo(c, nil);
+}
+
 static void AZATry(NSString *jid, NSString *other, NSString *text, int tries) {
     // Al abrir WhatsApp desde un aviso, sus chats tardan un momento en estar listos
     NSArray<AZAChat *> *all = AZAWAContext() ? AZAChatList() : @[];

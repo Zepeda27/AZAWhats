@@ -6,6 +6,7 @@ extern "C" {
 #endif
 // Abre ese chat; con texto, lo deja escrito para que la persona toque enviar. Nunca envía nada solo.
 void AZAOpenChat(NSString *jid, NSString *other, NSString *text);
+void AZAOpenSession(id session);                                             // el chat que ya se tiene (WAMutableChatSession)
 void AZAAskAlerts(void (^done)(BOOL ok));                                   // pide permiso si hace falta; contesta en el hilo principal
 void AZARemind(NSString *key, NSString *title, NSString *body, NSDate *when, NSDictionary *info);   // key empieza con "aza."
 void AZAUnremind(NSString *key);

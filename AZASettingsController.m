@@ -211,7 +211,7 @@ static NSString *AZAIconFor(NSString *key) {
             // Seguridad
             @"faceid": @"faceid", @"blur_on_exit": @"eye.slash.circle",
             @"block_screenshots": @"rectangle.slash", @"antidetect": @"shield.lefthalf.filled",
-            @"panic_gesture": @"exclamationmark.shield", @"intruder_photo": @"camera.viewfinder", @"intruder_list": @"person.crop.rectangle",
+            @"panic_gesture": @"exclamationmark.shield", @"intruder_photo": @"camera.viewfinder", @"intruder_list": @"person.crop.rectangle", @"bad_links": @"exclamationmark.shield", @"quiet_read": @"book",
             @"emergency_wipe": @"trash.circle", @"hide_notif_content": @"bell.slash",
             // Apariencia
             @"fonts": @"textformat", @"text_size": @"textformat.size",
@@ -250,6 +250,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Ocultar \"en línea\"", @"Hide \"online\""), nil, @"hide_online", NO),
             T(L(@"Audios sin micrófono azul", @"Listen audio silently"), L(@"No avisa que escuchaste la nota de voz", @"Won't tell them you played it"), @"hide_audio_mic", NO),
             T(L(@"Modo Fantasma", @"Ghost Mode"), L(@"Toda la privacidad de golpe", @"All privacy at once"), @"ghost_mode", YES),
+            T(L(@"Leer sin marcar", @"Read without marking"), L(@"Mantén presionado un chat en la lista: lo abres y sigue como no leído", @"Hold a chat in the list: open it and it stays unread"), @"quiet_read", NO),
             BS(L(@"Disponibilidad programada", @"Scheduled availability"), AZAScheduleText() ?: L(@"Ocultarte solo a ciertas horas", @"Hide only at certain times"), @"scheduled_avail"),
             BS(L(@"Excepciones por contacto", @"Per-contact exceptions"), L(@"A quién sí le muestras el visto azul", @"Who does see your blue ticks"), @"exceptions"),
         ]),
@@ -299,6 +300,7 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Bloquear capturas", @"Block screenshots"), L(@"WhatsApp no sale en capturas ni grabaciones", @"WhatsApp won't show in screenshots or recordings"), @"block_screenshots", NO),
             T(L(@"Protección anti-detección", @"Anti-detection"), nil, @"antidetect", YES),
             T(L(@"Modo pánico por gesto", @"Panic gesture"), L(@"Agita el iPhone y WhatsApp se cierra", @"Shake the iPhone and WhatsApp closes"), @"panic_gesture", YES),
+            T(L(@"Enlaces peligrosos", @"Dangerous links"), L(@"Aviso rojo en el mensaje, y te pregunta antes de abrirlos", @"Red warning on the message, and asks before opening them"), @"bad_links", NO),
             T(L(@"Foto a quien falle el acceso", @"Photo on failed unlock"), L(@"Con la cámara de enfrente; te aviso al entrar", @"With the front camera; I'll tell you when you get in"), @"intruder_photo", NO),
             B(L(@"Intentos de entrar", @"Unlock attempts"), @"intruder_list"),
             B(L(@"Borrado de emergencia", @"Emergency wipe"), @"emergency_wipe"),
