@@ -29,9 +29,12 @@ jobs:
       - name: Compilar (.deb + .dylib)
         run: |
           make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless || make package FINALPACKAGE=1
+          # dylib aparte para la extensión de notificaciones (tono propio)
+          make -C notiftone FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless || make -C notiftone FINALPACKAGE=1 || true
           mkdir -p dist
           cp packages/*.deb dist/ 2>/dev/null || true
           find . -name "AZAWhats.dylib" -exec cp {} dist/ \; 2>/dev/null || true
+          cp "$(find notiftone -name AZANotifTone.dylib | head -1)" dist/ 2>/dev/null || true
           ls -la dist
 
       # ---------- FIRMA AUTOMÁTICA (OTA) ----------
@@ -92,6 +95,9 @@ jobs:
             { tar --lzma -xf data.tar.lzma 2>/dev/null || xz -dcF lzma data.tar.lzma | tar x; })
           SF="$(find sf -name 'AZAShareFix.dylib' | head -1)"
           python3 "$GITHUB_WORKSPACE/ci/inject_sharefix.py" "$APP" "$SF"
+          # Inyectar el dylib del tono dentro de la extensión de notificaciones
+          NT="$(find "$GITHUB_WORKSPACE" -name AZANotifTone.dylib | head -1)"
+          [ -n "$NT" ] && python3 "$GITHUB_WORKSPACE/ci/inject_notiftone.py" "$APP" "$NT" || echo "AVISO: no se encontró AZANotifTone.dylib"
           (cd rp && zip -qry ../AZAWhats-unsigned.ipa Payload)
 
           # Sacar el bundle-id permitido por tu perfil (sin el prefijo del equipo)
@@ -152,6 +158,8 @@ jobs:
           body: ${{ github.event.head_commit.message }}
           files: dist/*
           draft: false
-          prerelease: false
+          # En ramas que no son main se publica como prerelease: la app revisa
+          # releases/latest (que excluye prereleases), así que NO le llega a los demás.
+          prerelease: ${{ github.ref_name != 'main' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
