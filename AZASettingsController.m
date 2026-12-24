@@ -30,6 +30,7 @@
 #import "AZAPins.h"
 #import "AZAWall.h"
 #import "AZABubbles.h"
+#import "AZANotifSound.h"
 #import "AZAAwake.h"
 #import <objc/message.h>
 
@@ -233,7 +234,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"themes": @"paintpalette", @"theme_per_chat": @"paintbrush", @"theme_all": @"rectangle.3.group", @"theme_veil": @"circle.lefthalf.filled", @"send_fx": @"sparkles", @"bubble_custom": @"bubble.right.fill", @"bubble_edit": @"paintpalette",
             @"sounds": @"speaker.wave.2", @"app_icon": @"app.badge",
             @"nav_bar": @"squares.below.rectangle", @"toggleLanguage": @"character.bubble",
-            @"block_ads": @"nosign", @"square_avatars": @"person.crop.square", @"aw_tab": @"dock.rectangle", @"hide_metaai": @"wand.and.stars",
+            @"block_ads": @"nosign", @"square_avatars": @"person.crop.square", @"aw_tab": @"dock.rectangle", @"hide_metaai": @"wand.and.stars", @"notif_tone": @"bell.badge",
             // Ubicación
             @"fake_location": @"mappin.and.ellipse", @"fake_route": @"location.north.line", @"fake_place": @"map", @"route_edit": @"arrow.triangle.turn.up.right.diamond",
             @"saved_locations": @"bookmark", @"location_history": @"clock.arrow.circlepath",
@@ -329,6 +330,9 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Intentos de entrar", @"Unlock attempts"), @"intruder_list"),
             B(L(@"Borrado de emergencia", @"Emergency wipe"), @"emergency_wipe"),
             T(L(@"Ocultar contenido en notificaciones", @"Hide notification content"), L(@"Se ve quién escribe, no el mensaje", @"Shows who, not the message"), @"hide_notif_content", NO),
+        ]),
+        S(L(@"Notificaciones", @"Notifications"), @"bell.badge", @[
+            B(L(@"Tono de notificación", @"Notification tone"), @"notif_tone"),
         ]),
         S(L(@"Apariencia", @"Appearance"), @"paintpalette", @[
             T(L(@"Avatares cuadrados", @"Square avatars"), L(@"En Chats, Llamadas y tu perfil", @"In Chats, Calls and your profile"), @"square_avatars", YES),
@@ -701,6 +705,7 @@ static NSDate *gDeclinedAt = nil;
 }
 - (void)wake_log     { [self azaPush:[AZAWakesController new]]; }
 - (void)bubble_edit  { [self azaPush:[AZABubblesController new]]; }
+- (void)notif_tone   { [self azaPush:[AZANotifSoundController new]]; }
 - (void)pins_list    { [self azaPush:[AZAPinsController new]]; }
 - (void)keyword_list { [self azaPush:[AZAWordsController new]]; }
 - (void)undo_secs {
