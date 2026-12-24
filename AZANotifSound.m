@@ -190,6 +190,7 @@ static NSString *AppActiveTone(void) {
 static void (*oAddReq)(id, SEL, UNNotificationRequest *, void (^)(NSError *));
 static void nAddReq(id self, SEL _cmd, UNNotificationRequest *req, void (^h)(NSError *)) {
     NSString *tone = AppActiveTone();
+    if ([req.identifier hasPrefix:@"aza_rem_"]) tone = nil;   // los recordatorios conservan su propio sonido
     if (tone && [req isKindOfClass:UNNotificationRequest.class] && [req.content isKindOfClass:UNNotificationContent.class]) {
         @try {
             UNMutableNotificationContent *mc = [req.content mutableCopy];
