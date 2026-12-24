@@ -33,6 +33,7 @@
 #import "AZANotifSound.h"
 #import "AZAReminders.h"
 #import "AZAFakeContacts.h"
+#import "AZAKeepAwake.h"
 #import "AZAAwake.h"
 #import <objc/message.h>
 
@@ -236,7 +237,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"themes": @"paintpalette", @"theme_per_chat": @"paintbrush", @"theme_all": @"rectangle.3.group", @"theme_veil": @"circle.lefthalf.filled", @"send_fx": @"sparkles", @"bubble_custom": @"bubble.right.fill", @"bubble_edit": @"paintpalette",
             @"sounds": @"speaker.wave.2", @"app_icon": @"app.badge",
             @"nav_bar": @"squares.below.rectangle", @"toggleLanguage": @"character.bubble",
-            @"block_ads": @"nosign", @"square_avatars": @"person.crop.square", @"aw_tab": @"dock.rectangle", @"hide_metaai": @"wand.and.stars", @"notif_tone": @"bell.badge", @"reminders": @"bell.and.waveform",
+            @"block_ads": @"nosign", @"square_avatars": @"person.crop.square", @"aw_tab": @"dock.rectangle", @"hide_metaai": @"wand.and.stars", @"notif_tone": @"bell.badge", @"keep_awake": @"bolt.circle", @"reminders": @"bell.and.waveform",
             // Ubicación
             @"fake_location": @"mappin.and.ellipse", @"fake_route": @"location.north.line", @"fake_place": @"map", @"route_edit": @"arrow.triangle.turn.up.right.diamond",
             @"saved_locations": @"bookmark", @"location_history": @"clock.arrow.circlepath",
@@ -335,6 +336,7 @@ static NSString *AZAIconFor(NSString *key) {
         ]),
         S(L(@"Notificaciones", @"Notifications"), @"bell.badge", @[
             B(L(@"Tono de notificación", @"Notification tone"), @"notif_tone"),
+            B(L(@"Mantener activo", @"Keep active"), @"keep_awake"),
         ]),
         S(L(@"Recordatorios", @"Reminders"), @"bell.and.waveform", @[
             B(L(@"Cumpleaños, clientes y tareas", @"Birthdays, clients and tasks"), @"reminders"),
@@ -722,6 +724,7 @@ static NSDate *gDeclinedAt = nil;
 - (void)wake_log     { [self azaPush:[AZAWakesController new]]; }
 - (void)bubble_edit  { [self azaPush:[AZABubblesController new]]; }
 - (void)notif_tone   { [self azaPush:[AZANotifSoundController new]]; }
+- (void)keep_awake   { [self azaPush:[AZAKeepAwakeController new]]; }
 - (void)reminders    { [self azaPush:[AZARemindersController new]]; }
 - (void)fake_contact { [self azaPush:[AZAFakeContactsController new]]; }
 - (void)pins_list    { [self azaPush:[AZAPinsController new]]; }
