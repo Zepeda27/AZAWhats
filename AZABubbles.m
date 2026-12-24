@@ -20,6 +20,7 @@
 
 static NSString *T(NSString *es, NSString *en) { return [AZATheme t:es en:en]; }
 static NSString *const kOut = @"aza_bubble_hex", *const kIn = @"aza_bubble_in_hex", *const kCorner = @"aza_bubble_corner";
+static NSString *const kOut2 = @"aza_bubble_hex2", *const kMode = @"aza_bubble_mode";   // 0 sólido, 1 degradado, 2 automático
 static NSUserDefaults *DEF(void) { return NSUserDefaults.standardUserDefaults; }
 
 static UIColor *AZAHexColor(NSString *hex) {
@@ -106,13 +107,44 @@ static void nLayout(id self, SEL _cmd) {
     }
     BOOL outgoing = !gLearned ? YES : (dir == gAnchorDir ? gAnchorOut : !gAnchorOut);
 
+    NSInteger mode = outgoing ? [DEF() integerForKey:kMode] : 0;   // degradado/automático solo en tus mensajes
+    CAGradientLayer *g = [grad isKindOfClass:CAGradientLayer.class] ? (CAGradientLayer *)grad : nil;
+
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     UIColor *col = AZAHexColor([DEF() stringForKey:outgoing ? kOut : kIn]);
-    if (col && gLearned) {                              // solo tras aprender la dirección, para no ensuciar el color original
-        if (body) body.backgroundColor = col.CGColor;
-        if ([grad isKindOfClass:CAGradientLayer.class]) ((CAGradientLayer *)grad).colors = @[(id)col.CGColor, (id)col.CGColor];
-        else if (grad) grad.backgroundColor = col.CGColor;
+    if (gLearned) {                                     // solo tras aprender la dirección, para no ensuciar el color original
+        if (mode != 0 && g) {                           // degradado o automático
+            g.hidden = NO; g.opacity = 1;
+            g.startPoint = CGPointMake(0, 0); g.endPoint = CGPointMake(1, 1);
+            if (col) body.backgroundColor = col.CGColor;
+            if (mode == 2) {                            // automático: la burbuja cicla de color sola
+                if (![g animationForKey:@"azaAuto"]) {
+                    NSMutableArray *vals = [NSMutableArray array];
+                    for (int i = 0; i <= 12; i++) {
+                        double h = (i % 12) / 12.0;
+                        UIColor *a = [UIColor colorWithHue:h saturation:0.85 brightness:0.98 alpha:1];
+                        UIColor *b2 = [UIColor colorWithHue:fmod(h + 0.12, 1.0) saturation:0.85 brightness:0.98 alpha:1];
+                        [vals addObject:@[(id)a.CGColor, (id)b2.CGColor]];
+                    }
+                    g.colors = vals.firstObject;
+                    CAKeyframeAnimation *an = [CAKeyframeAnimation animationWithKeyPath:@"colors"];
+                    an.values = vals; an.duration = 10; an.repeatCount = HUGE_VALF;
+                    an.calculationMode = kCAAnimationLinear; an.removedOnCompletion = NO;
+                    [g addAnimation:an forKey:@"azaAuto"];
+                }
+            } else {                                    // degradado manual (dos colores)
+                [g removeAnimationForKey:@"azaAuto"];
+                UIColor *c2 = AZAHexColor([DEF() stringForKey:kOut2]) ?: col;
+                UIColor *c1 = col ?: c2;
+                if (c1 && c2) g.colors = @[(id)c1.CGColor, (id)c2.CGColor];
+            }
+        } else if (col) {                               // sólido
+            if (g) [g removeAnimationForKey:@"azaAuto"];
+            if (body) body.backgroundColor = col.CGColor;
+            if (g) g.colors = @[(id)col.CGColor, (id)col.CGColor];
+            else if (grad) grad.backgroundColor = col.CGColor;
+        }
     }
     if ([DEF() integerForKey:kCorner] != 0) { AZAMaskRounded(body); AZAMaskRounded(grad); AZAMaskRounded(bord); }
     [CATransaction commit];
@@ -164,7 +196,7 @@ __attribute__((constructor)) static void AZABubblesLoad(void) {
 
 @interface AZABubblesController () <UIColorPickerViewControllerDelegate>
 @end
-@implementation AZABubblesController { BOOL _pickingIncoming; }
+@implementation AZABubblesController { NSInteger _picking; }   // 0 saliente, 1 entrante, 2 segundo color
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -172,54 +204,74 @@ __attribute__((constructor)) static void AZABubblesLoad(void) {
     [AZATheme styleTable:self.tableView];
     self.tableView.rowHeight = UITableViewAutomaticDimension; self.tableView.estimatedRowHeight = 58;
 }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 2; }
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? 2 : 1; }
-- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return s == 0 ? T(@"Color", @"Color") : T(@"Forma", @"Shape"); }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 3; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? 2 : (s == 1 ? 2 : 1); }
+- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s {
+    return s == 0 ? T(@"Color", @"Color") : (s == 1 ? T(@"Degradado", @"Gradient") : T(@"Forma", @"Shape"));
+}
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
-    return s == 1 ? T(@"Así se ven en tu pantalla. La otra persona ve sus burbujas de siempre. Con esquinas a tu gusto, la colita se quita.", @"This is how they look on your screen. The other person sees their usual bubbles. Custom corners drop the tail.") : nil;
+    if (s == 1) return T(@"El degradado y el automático van en tus mensajes. El automático cambia de color solito.", @"Gradient and auto apply to your messages. Auto shifts color by itself.");
+    if (s == 2) return T(@"Así se ven en tu pantalla. La otra persona ve sus burbujas de siempre. Con esquinas a tu gusto, la colita se quita.", @"This is how they look on your screen. The other person sees their usual bubbles. Custom corners drop the tail.");
+    return nil;
+}
+- (UIView *)dot:(UIColor *)col {
+    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 26, 26)];
+    dot.backgroundColor = col ?: [AZATheme separator];
+    dot.layer.cornerRadius = 13; dot.layer.borderWidth = col ? 0 : 1; dot.layer.borderColor = UIColor.separatorColor.CGColor;
+    [dot.widthAnchor constraintEqualToConstant:26].active = YES; [dot.heightAnchor constraintEqualToConstant:26].active = YES;
+    return dot;
 }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
-    UITableViewCell *c;
     if (ip.section == 0) {
         BOOL in = ip.row == 1;
         UIColor *col = in ? AZAHexColor([DEF() stringForKey:kIn]) : AZAHexColor([DEF() stringForKey:kOut]);
-        UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 26, 26)];
-        dot.backgroundColor = col ?: [AZATheme separator];
-        dot.layer.cornerRadius = 13; dot.layer.borderWidth = col ? 0 : 1; dot.layer.borderColor = UIColor.separatorColor.CGColor;
-        [dot.widthAnchor constraintEqualToConstant:26].active = YES; [dot.heightAnchor constraintEqualToConstant:26].active = YES;
-        c = AZACardRow(in ? @"bubble.left" : @"bubble.right.fill", [AZATheme accent], in ? T(@"Color de los que llegan", @"Incoming color") : T(@"Color de tus mensajes", @"Your messages' color"),
-                       UIColor.labelColor, nil, col ? nil : T(@"Normal", @"Default"), @[dot, AZAArrow()]);
-    } else {
-        NSInteger n = [DEF() integerForKey:kCorner];
-        NSString *v = @[T(@"Normal", @"Normal"), T(@"Cuadradas", @"Square"), T(@"Redondas", @"Round"), T(@"Muy redondas", @"Very round")][MIN(3, MAX(0, n))];
-        c = AZACardRow(@"square.on.square", [AZATheme accent], T(@"Redondeo de las esquinas", @"Corner roundness"), UIColor.labelColor, nil, v, @[AZAArrow()]);
+        return AZACardRow(in ? @"bubble.left" : @"bubble.right.fill", [AZATheme accent], in ? T(@"Color de los que llegan", @"Incoming color") : T(@"Color de tus mensajes", @"Your messages' color"),
+                          UIColor.labelColor, nil, col ? nil : T(@"Normal", @"Default"), @[[self dot:col], AZAArrow()]);
     }
-    return c;
+    if (ip.section == 1) {
+        if (ip.row == 0) {
+            NSInteger m = [DEF() integerForKey:kMode];
+            NSString *v = @[T(@"Sólido", @"Solid"), T(@"Degradado", @"Gradient"), T(@"Automático", @"Auto")][MIN(2, MAX(0, m))];
+            return AZACardRow(@"paintpalette.fill", [AZATheme accent], T(@"Estilo", @"Style"), UIColor.labelColor, nil, v, @[AZAArrow()]);
+        }
+        UIColor *col = AZAHexColor([DEF() stringForKey:kOut2]);
+        return AZACardRow(@"circle.lefthalf.filled", [AZATheme accent], T(@"Segundo color", @"Second color"), UIColor.labelColor, nil, col ? nil : T(@"Normal", @"Default"), @[[self dot:col], AZAArrow()]);
+    }
+    NSInteger n = [DEF() integerForKey:kCorner];
+    NSString *v = @[T(@"Normal", @"Normal"), T(@"Cuadradas", @"Square"), T(@"Redondas", @"Round"), T(@"Muy redondas", @"Very round")][MIN(3, MAX(0, n))];
+    return AZACardRow(@"square.on.square", [AZATheme accent], T(@"Redondeo de las esquinas", @"Corner roundness"), UIColor.labelColor, nil, v, @[AZAArrow()]);
 }
-- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
-    [t deselectRowAtIndexPath:ip animated:YES];
-    if (ip.section == 0) {
-        _pickingIncoming = ip.row == 1;
-        UIColorPickerViewController *p = [UIColorPickerViewController new];
-        p.delegate = self;
-        UIColor *cur = AZAHexColor([DEF() stringForKey:_pickingIncoming ? kIn : kOut]);
-        if (cur) p.selectedColor = cur;
-        [self presentViewController:p animated:YES completion:nil];
-        return;
-    }
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"Redondeo", @"Roundness") message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    NSArray *o = @[T(@"Normal", @"Normal"), T(@"Cuadradas", @"Square"), T(@"Redondas", @"Round"), T(@"Muy redondas", @"Very round")];
-    for (NSInteger i = 0; i < 4; i++) [a addAction:[UIAlertAction actionWithTitle:o[i] style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
-        [DEF() setInteger:i forKey:kCorner];
-        [self turnOn]; AZABubblesRefresh(); [self.tableView reloadData];
+- (void)sheet:(NSString *)title options:(NSArray *)o key:(NSString *)key {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSInteger i = 0; i < (NSInteger)o.count; i++) [a addAction:[UIAlertAction actionWithTitle:o[i] style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        [DEF() setInteger:i forKey:key]; [self turnOn]; AZABubblesRefresh(); [self.tableView reloadData];
     }]];
     [a addAction:[UIAlertAction actionWithTitle:T(@"Cancelar", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     a.popoverPresentationController.sourceView = self.view; a.popoverPresentationController.sourceRect = self.view.bounds;
     [self presentViewController:a animated:YES completion:nil];
 }
+- (void)pickColor {
+    UIColorPickerViewController *p = [UIColorPickerViewController new];
+    p.delegate = self;
+    UIColor *cur = AZAHexColor([DEF() stringForKey:_picking == 1 ? kIn : (_picking == 2 ? kOut2 : kOut)]);
+    if (cur) p.selectedColor = cur;
+    [self presentViewController:p animated:YES completion:nil];
+}
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [t deselectRowAtIndexPath:ip animated:YES];
+    if (ip.section == 0) { _picking = ip.row == 1 ? 1 : 0; [self pickColor]; return; }
+    if (ip.section == 1) {
+        if (ip.row == 1) { _picking = 2; [self pickColor]; return; }
+        [self sheet:T(@"Estilo de la burbuja", @"Bubble style")
+            options:@[T(@"Sólido", @"Solid"), T(@"Degradado (dos colores)", @"Gradient (two colors)"), T(@"Automático (cambia solo)", @"Auto (shifts by itself)")] key:kMode];
+        return;
+    }
+    [self sheet:T(@"Redondeo", @"Roundness")
+        options:@[T(@"Normal", @"Normal"), T(@"Cuadradas", @"Square"), T(@"Redondas", @"Round"), T(@"Muy redondas", @"Very round")] key:kCorner];
+}
 - (void)turnOn { if (!AZAPrefSet(@"bubble_custom")) { [DEF() setBool:YES forKey:@"bubble_custom"]; [NSNotificationCenter.defaultCenter postNotificationName:kAZAPrefChanged object:@"bubble_custom"]; } }
 - (void)save:(UIColor *)c {
-    [DEF() setObject:AZAColorHex(c) forKey:_pickingIncoming ? kIn : kOut];
+    [DEF() setObject:AZAColorHex(c) forKey:_picking == 1 ? kIn : (_picking == 2 ? kOut2 : kOut)];
     [self turnOn]; AZABubblesRefresh(); [self.tableView reloadData];
 }
 - (void)colorPickerViewControllerDidSelectColor:(UIColorPickerViewController *)vc { [self save:vc.selectedColor]; }
