@@ -99,20 +99,43 @@ static BOOL MakeDemoTone(void) {
     return ok;
 }
 
+// Copia el archivo elegido a un temporal local, bajándolo de iCloud si hace falta
+static NSURL *LocalCopy(NSURL *url) {
+    NSString *ext = url.pathExtension.length ? url.pathExtension : @"audio";
+    NSURL *tmp = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[@"aza_src." stringByAppendingString:ext]]];
+    [NSFileManager.defaultManager removeItemAtURL:tmp error:nil];
+    NSFileCoordinator *coord = [[NSFileCoordinator alloc] initWithFilePresenter:nil];
+    __block BOOL ok = NO;
+    __block NSError *ce = nil;
+    void (^read)(void) = ^{ [coord coordinateReadingItemAtURL:url options:0 error:&ce byAccessor:^(NSURL *u) {
+        ok = [NSFileManager.defaultManager copyItemAtURL:u toURL:tmp error:nil];
+    }]; };
+    read();
+    if (!ok) {                                           // estaba en iCloud sin bajar: pedir descarga y reintentar
+        [NSFileManager.defaultManager startDownloadingUbiquitousItemAtURL:url error:nil];
+        for (int i = 0; i < 24 && !ok; i++) { [NSThread sleepForTimeInterval:0.25]; read(); }
+    }
+    return ok ? tmp : nil;
+}
+
 // Convierte un audio cualquiera (mp3/m4a/wav/caf…) a WAV mono ≤30s en Library/Sounds
 static BOOL ImportTone(NSURL *url, NSString **err) {
     NSError *e = nil;
     BOOL sec = [url startAccessingSecurityScopedResource];
-    AVAudioFile *f = [[AVAudioFile alloc] initForReading:url error:&e];
-    if (!f) { if (sec) [url stopAccessingSecurityScopedResource]; if (err) *err = T(@"No pude leer ese audio.", @"Couldn't read that audio."); return NO; }
+    NSURL *local = LocalCopy(url);
+    if (sec) [url stopAccessingSecurityScopedResource];
+    if (!local) { if (err) *err = T(@"No pude abrir el archivo (¿está en iCloud sin bajar? tócalo en Archivos para descargarlo).", @"Couldn't open the file (is it in iCloud? tap it in Files to download it)."); return NO; }
+    AVAudioFile *f = [[AVAudioFile alloc] initForReading:local error:&e];
+    if (!f) { [NSFileManager.defaultManager removeItemAtURL:local error:nil]; if (err) *err = T(@"No pude leer ese audio.", @"Couldn't read that audio."); return NO; }
     AVAudioFormat *pf = f.processingFormat;
     uint32_t rate = (uint32_t)pf.sampleRate; uint16_t chIn = (uint16_t)pf.channelCount;
     AVAudioFrameCount total = (AVAudioFrameCount)f.length;
     AVAudioFrameCount cap = (AVAudioFrameCount)MIN((double)total, pf.sampleRate * 30.0);
-    if (cap == 0) { if (sec) [url stopAccessingSecurityScopedResource]; if (err) *err = T(@"Ese audio está vacío.", @"That audio is empty."); return NO; }
+    if (cap == 0) { [NSFileManager.defaultManager removeItemAtURL:local error:nil]; if (err) *err = T(@"Ese audio está vacío.", @"That audio is empty."); return NO; }
     AVAudioPCMBuffer *buf = [[AVAudioPCMBuffer alloc] initWithPCMFormat:pf frameCapacity:cap];
     BOOL okread = [f readIntoBuffer:buf frameCount:cap error:&e];
-    if (sec) [url stopAccessingSecurityScopedResource];
+    f = nil;
+    [NSFileManager.defaultManager removeItemAtURL:local error:nil];
     if (!okread || buf.frameLength == 0 || !buf.floatChannelData) { if (err) *err = T(@"No pude convertir ese audio.", @"Couldn't convert that audio."); return NO; }
 
     uint32_t fr = buf.frameLength;
@@ -203,7 +226,7 @@ static BOOL ImportTone(NSURL *url, NSString **err) {
         else [self toast:T(@"No se pudo", @"Failed")];
         [self.tableView reloadData];
     } else if (ip.row == 1) {
-        UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeAudio]];
+        UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeAudio, UTTypeItem]];
         p.delegate = self; p.allowsMultipleSelection = NO;
         [self presentViewController:p animated:YES completion:nil];
     } else {
@@ -213,10 +236,19 @@ static BOOL ImportTone(NSURL *url, NSString **err) {
 
 - (void)documentPicker:(UIDocumentPickerViewController *)c didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     NSURL *u = urls.firstObject; if (!u) return;
-    NSString *err = nil;
-    if (ImportTone(u, &err)) { ActivateTone(YES); [self toast:T(@"Tono puesto", @"Tone set")]; }
-    else [self toast:err ?: T(@"No se pudo", @"Failed")];
-    [self.tableView reloadData];
+    UIAlertController *wait = [UIAlertController alertControllerWithTitle:nil message:T(@"Convirtiendo…", @"Converting…") preferredStyle:UIAlertControllerStyleAlert];
+    [self presentViewController:wait animated:YES completion:nil];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *err = nil;
+        BOOL ok = ImportTone(u, &err);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [wait dismissViewControllerAnimated:YES completion:^{
+                if (ok) { ActivateTone(YES); [self toast:T(@"Tono puesto", @"Tone set")]; }
+                else [self toast:err ?: T(@"No se pudo", @"Failed")];
+                [self.tableView reloadData];
+            }];
+        });
+    });
 }
 
 - (void)preview {
