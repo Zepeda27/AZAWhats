@@ -1,56 +1,251 @@
 #import "AZAFakeContacts.h"
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import "AZATheme.h"
 #import "AZALog.h"
 
 // =====================================================================
-// AZAWhats — Contacto falso (aza_fake_names)
-// Le pones a un contacto un nombre que SOLO ves tú (ej. "Mami" → "Juan Querendón").
-// Enganchamos los nombres de WAContact (compositeName / shortName / loadedFullName) e
-// igualamos por el nombre real: si coincide, devolvemos el falso. Es solo visual en tu
-// teléfono — WhatsApp manda los mensajes por el número, no por el nombre, así que la otra
-// persona no se entera. (La foto falsa llega en el siguiente.)
+// AZAWhats — Contacto falso (aza_fake)
+// Mantén presionada la FOTO de un contacto en la lista -> menú para ponerle un
+// nombre falso que SOLO ves tú (ej. "Mami" -> "Juan Querendón"). La foto queda
+// con las INICIALES (JQ) por defecto. Es solo visual en tu teléfono; WhatsApp
+// manda por número, no por nombre, así que la otra persona no se entera.
+//
+// Se identifica el contacto por su JID (estable). El nombre falso se aplica en:
+//  - la lista de chats  (WAMutableChatSession displayName / displayNameOrDefault / contactName)
+//  - la info del contacto (WAContact compositeName / shortName / loadedFullName)
+//  - la celda directa (nameLabel + foto de iniciales), por si algo va en caché.
+// Guardado: aza_fake = { "<jid>": { fake:"...", real:"..." } }
 // =====================================================================
 
+// Selectores presentes en WAContact y WAMutableChatSession (evita performSelector con ARC).
+@interface NSObject (AZAFakeSel)
+- (id)chatJID;
+- (NSString *)stringRepresentation;
+@end
+
 static NSUserDefaults *FD(void) { return NSUserDefaults.standardUserDefaults; }
-static NSString *const kFake = @"aza_fake_names";
+static NSString *const kFake = @"aza_fake";
 static NSString *FT(NSString *es, NSString *en) { return [AZATheme t:es en:en]; }
 
-static NSDictionary *FakeMap(void) { return [FD() dictionaryForKey:kFake] ?: @{}; }
-static void SaveFakeMap(NSDictionary *m) { [FD() setObject:m forKey:kFake]; }
+static NSDictionary *FMap(void) { return [FD() dictionaryForKey:kFake] ?: @{}; }
+static void FSave(NSDictionary *m) { [FD() setObject:m forKey:kFake]; [FD() synchronize]; }
 
-static NSString *ApplyFake(NSString *orig) {
-    if (!orig.length) return orig;
-    NSString *fake = FakeMap()[orig];
-    return fake.length ? fake : orig;
+static NSString *JIDStr(id jid) {
+    if (!jid) return nil;
+    @try {
+        if ([jid respondsToSelector:@selector(stringRepresentation)]) {
+            NSString *s = [jid stringRepresentation];
+            if (s.length) return s;
+        }
+        NSString *d = [jid description];
+        return d.length ? d : nil;
+    } @catch (__unused NSException *e) { return nil; }
+}
+static NSString *FakeFor(NSString *jid) {
+    if (!jid.length) return nil;
+    id e = FMap()[jid];
+    if ([e isKindOfClass:NSDictionary.class]) { NSString *f = e[@"fake"]; return f.length ? f : nil; }
+    return nil;
+}
+static NSString *RealFor(NSString *jid) {
+    id e = FMap()[jid];
+    if ([e isKindOfClass:NSDictionary.class]) return e[@"real"];
+    return nil;
 }
 
-// Un gancho por cada getter de nombre: llama al original e iguala por el nombre real.
-#define NAMEHOOK(VAR) \
-    static NSString *(*VAR)(id, SEL); \
-    static NSString *n_##VAR(id self, SEL _cmd) { return ApplyFake(VAR(self, _cmd)); }
-NAMEHOOK(oComposite)
-NAMEHOOK(oShort)
-NAMEHOOK(oFull)
+#pragma mark - Imagen de iniciales
 
-static void HookName(const char *sel, void *to, void **old) {
-    Class c = objc_getClass("WAContact");
+static NSString *Initials(NSString *name) {
+    NSMutableString *out = [NSMutableString string];
+    for (NSString *w in [name componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]) {
+        if (!w.length) continue;
+        [out appendString:[[w substringToIndex:1] uppercaseString]];
+        if (out.length >= 2) break;
+    }
+    if (!out.length && name.length) [out appendString:[[name substringToIndex:1] uppercaseString]];
+    return out.length ? out : @"?";
+}
+static UIColor *ColorFor(NSString *name) {
+    unsigned long h = 5381; for (NSUInteger i = 0; i < name.length; i++) h = ((h << 5) + h) + [name characterAtIndex:i];
+    CGFloat hue = (h % 360) / 360.0;
+    return [UIColor colorWithHue:hue saturation:0.55 brightness:0.80 alpha:1.0];
+}
+static UIImage *InitialsImage(NSString *name, CGSize size) {
+    static NSCache *cache; static dispatch_once_t once; dispatch_once(&once, ^{ cache = [NSCache new]; });
+    CGFloat side = MAX(size.width, 40); if (side > 300) side = 300;
+    NSString *key = [NSString stringWithFormat:@"%@|%d", name, (int)side];
+    UIImage *cached = [cache objectForKey:key]; if (cached) return cached;
+    CGSize sz = CGSizeMake(side, side);
+    UIImage *img = [[[UIGraphicsImageRenderer alloc] initWithSize:sz] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [ColorFor(name) setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, side, side)] fill];
+        NSString *ini = Initials(name);
+        UIFont *f = [UIFont systemFontOfSize:side * 0.40 weight:UIFontWeightSemibold];
+        NSDictionary *at = @{ NSFontAttributeName: f, NSForegroundColorAttributeName: UIColor.whiteColor };
+        CGSize ts = [ini sizeWithAttributes:at];
+        [ini drawAtPoint:CGPointMake((side - ts.width) / 2, (side - ts.height) / 2) withAttributes:at];
+    }];
+    [cache setObject:img forKey:key];
+    return img;
+}
+
+#pragma mark - Ganchos de nombre (por chatJID)
+
+// Trampolín genérico: llama al original y, si [self chatJID] está en el mapa, devuelve el falso.
+#define NTR(VAR) \
+    static NSString *(*VAR)(id, SEL); \
+    static NSString *t_##VAR(id s, SEL c) { \
+        NSString *r = VAR(s, c); \
+        @try { NSString *f = FakeFor(JIDStr([s chatJID])); if (f) return f; } \
+        @catch (__unused NSException *e) {} \
+        return r; \
+    }
+NTR(cs_display) NTR(cs_displayDef) NTR(cs_contactName)
+NTR(ct_composite) NTR(ct_short) NTR(ct_full)
+
+static void HookStr(const char *cls, const char *sel, IMP to, void **old) {
+    Class c = objc_getClass(cls); if (!c) return;
     SEL s = sel_registerName(sel);
-    Method m = c ? class_getInstanceMethod(c, s) : NULL;
+    Method m = class_getInstanceMethod(c, s);
     if (!m || strcmp(method_getTypeEncoding(m) ?: "", "@16@0:8")) return;
     *old = (void *)method_getImplementation(m);
-    if (!class_addMethod(c, s, (IMP)to, "@16@0:8")) method_setImplementation(m, (IMP)to);
+    if (!class_addMethod(c, s, to, "@16@0:8")) method_setImplementation(m, to);
+}
+
+#pragma mark - Long-press en la foto -> menú
+
+static UIViewController *TopVC(void) {
+    UIWindow *key = nil;
+    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) {
+        if (![sc isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *w in ((UIWindowScene *)sc).windows) if (w.isKeyWindow) { key = w; break; }
+        if (key) break;
+    }
+    UIViewController *vc = key.rootViewController;
+    while (vc.presentedViewController) vc = vc.presentedViewController;
+    return vc;
+}
+
+@interface AZAFakeLP : NSObject
++ (instancetype)shared;
+- (void)onLP:(UILongPressGestureRecognizer *)g;
+@end
+
+@implementation AZAFakeLP
++ (instancetype)shared { static AZAFakeLP *s; static dispatch_once_t o; dispatch_once(&o, ^{ s = [AZAFakeLP new]; }); return s; }
+- (id)cellFrom:(UIView *)v {
+    Class cc = objc_getClass("WAChatSessionCell");
+    id x = v;
+    while (x && ![x isKindOfClass:cc]) x = [x superview];
+    return x;
+}
+- (void)onLP:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    id cell = [self cellFrom:g.view]; if (!cell) return;
+    id cs = nil; @try { cs = [cell valueForKey:@"chatSession"]; } @catch (__unused NSException *e) {}
+    NSString *jid = JIDStr([cs respondsToSelector:@selector(chatJID)] ? [cs chatJID] : nil);
+    if (!jid.length) return;
+    NSString *fake = FakeFor(jid);
+    NSString *real = RealFor(jid);
+    if (!real.length) { @try { real = [cs valueForKey:@"displayName"]; } @catch (__unused NSException *e) {} }
+    [self menuForJID:jid real:real fake:fake cell:cell];
+}
+- (void)menuForJID:(NSString *)jid real:(NSString *)real fake:(NSString *)fake cell:(id)cell {
+    UIViewController *top = TopVC(); if (!top) return;
+    NSString *who = real.length ? real : FT(@"este contacto", @"this contact");
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:FT(@"Contacto falso", @"Fake contact")
+                                                              message:[NSString stringWithFormat:FT(@"Contacto: %@", @"Contact: %@"), who]
+                                                       preferredStyle:UIAlertControllerStyleActionSheet];
+    [a addAction:[UIAlertAction actionWithTitle:(fake.length ? FT(@"Cambiar nombre falso", @"Change fake name") : FT(@"Ponerle nombre falso", @"Set fake name"))
+                                          style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        [self promptForJID:jid real:real current:fake cell:cell];
+    }]];
+    if (fake.length) {
+        [a addAction:[UIAlertAction actionWithTitle:FT(@"Quitar nombre falso", @"Remove fake name") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x) {
+            NSMutableDictionary *m = [FMap() mutableCopy]; [m removeObjectForKey:jid]; FSave(m);
+            @try { [cell setNeedsLayout]; } @catch (__unused NSException *e) {}
+        }]];
+    }
+    [a addAction:[UIAlertAction actionWithTitle:FT(@"Cancelar", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    if (a.popoverPresentationController) { a.popoverPresentationController.sourceView = cell; a.popoverPresentationController.sourceRect = [cell bounds]; }
+    [top presentViewController:a animated:YES completion:nil];
+}
+- (void)promptForJID:(NSString *)jid real:(NSString *)real current:(NSString *)current cell:(id)cell {
+    UIViewController *top = TopVC(); if (!top) return;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:FT(@"Nombre falso", @"Fake name")
+                                                              message:FT(@"Solo lo ves tú, en tu teléfono. La foto quedará con las iniciales.", @"Only you see it, on your phone. The photo will use the initials.")
+                                                       preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.placeholder = FT(@"Ej. Juan Querendón", @"e.g. Juan Querendon"); tf.text = current ?: @""; tf.autocapitalizationType = UITextAutocapitalizationTypeWords; }];
+    __weak UIAlertController *wa = a;
+    [a addAction:[UIAlertAction actionWithTitle:FT(@"Guardar", @"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        NSString *f = [(wa.textFields.firstObject.text ?: @"") stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        NSMutableDictionary *m = [FMap() mutableCopy];
+        if (f.length) m[jid] = @{ @"fake": f, @"real": (real.length ? real : @"") };
+        else [m removeObjectForKey:jid];
+        FSave(m);
+        @try {
+            UILabel *nl = [cell valueForKey:@"nameLabel"];
+            UIImageView *pic = [cell valueForKey:@"imageViewContactPicture"];
+            if (f.length) {
+                if ([nl isKindOfClass:UILabel.class]) nl.text = f;
+                if ([pic isKindOfClass:UIImageView.class]) pic.image = InitialsImage(f, pic.bounds.size);
+            }
+            [cell setNeedsLayout];
+        } @catch (__unused NSException *e) {}
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:FT(@"Cancelar", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [top presentViewController:a animated:YES completion:nil];
+}
+@end
+
+#pragma mark - Gancho de la celda (aplicar nombre/foto + pegar el long-press)
+
+static char kLP;
+static void AttachLP(UIView *pic) {
+    if (!pic || objc_getAssociatedObject(pic, &kLP)) return;
+    objc_setAssociatedObject(pic, &kLP, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    pic.userInteractionEnabled = YES;
+    UILongPressGestureRecognizer *g = [[UILongPressGestureRecognizer alloc] initWithTarget:[AZAFakeLP shared] action:@selector(onLP:)];
+    g.minimumPressDuration = 0.45;
+    [pic addGestureRecognizer:g];
+}
+
+static void (*cell_layout)(id, SEL);
+static void t_cell_layout(id self, SEL _cmd) {
+    cell_layout(self, _cmd);
+    @try {
+        UIImageView *pic = [self valueForKey:@"imageViewContactPicture"];
+        AttachLP(pic);
+        id cs = [self valueForKey:@"chatSession"];
+        NSString *jid = JIDStr([cs respondsToSelector:@selector(chatJID)] ? [cs chatJID] : nil);
+        NSString *fake = FakeFor(jid);
+        if (fake) {
+            UILabel *nl = [self valueForKey:@"nameLabel"];
+            if ([nl isKindOfClass:UILabel.class] && ![nl.text isEqualToString:fake]) nl.text = fake;
+            if ([pic isKindOfClass:UIImageView.class]) {
+                UIImage *ini = InitialsImage(fake, pic.bounds.size);
+                if (pic.image != ini) pic.image = ini;
+            }
+        }
+    } @catch (__unused NSException *e) {}
 }
 
 __attribute__((constructor)) static void AZAFakeLoad(void) {
     if ([NSBundle.mainBundle.bundlePath hasSuffix:@".appex"]) return;
-    HookName("compositeName", (void *)n_oComposite, (void **)&oComposite);
-    HookName("shortName", (void *)n_oShort, (void **)&oShort);
-    HookName("loadedFullName", (void *)n_oFull, (void **)&oFull);
-    AZALog(@"🎭 contacto falso: ganchos puestos (%lu alias)", (unsigned long)FakeMap().count);
+    HookStr("WAMutableChatSession", "displayName",          (IMP)t_cs_display,     (void **)&cs_display);
+    HookStr("WAMutableChatSession", "displayNameOrDefault", (IMP)t_cs_displayDef,  (void **)&cs_displayDef);
+    HookStr("WAMutableChatSession", "contactName",          (IMP)t_cs_contactName, (void **)&cs_contactName);
+    HookStr("WAContact", "compositeName",   (IMP)t_ct_composite, (void **)&ct_composite);
+    HookStr("WAContact", "shortName",       (IMP)t_ct_short,     (void **)&ct_short);
+    HookStr("WAContact", "loadedFullName",  (IMP)t_ct_full,      (void **)&ct_full);
+    Class cell = objc_getClass("WAChatSessionCell");
+    Method m = cell ? class_getInstanceMethod(cell, @selector(layoutSubviews)) : NULL;
+    if (m) { cell_layout = (void (*)(id, SEL))method_getImplementation(m); method_setImplementation(m, (IMP)t_cell_layout); }
+    AZALog(@"🎭 contacto falso: listo (%lu alias)", (unsigned long)FMap().count);
 }
 
-#pragma mark - Pantalla
+#pragma mark - Pantalla de ajustes (lista + ayuda)
 
 @implementation AZAFakeContactsController
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
@@ -58,13 +253,13 @@ __attribute__((constructor)) static void AZAFakeLoad(void) {
     [super viewDidLoad];
     self.title = FT(@"Contacto falso", @"Fake contact");
     [AZATheme styleTable:self.tableView];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd target:self action:@selector(add)];
 }
 - (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; [self.tableView reloadData]; }
-- (NSArray *)keys { return [FakeMap().allKeys sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)]; }
+- (NSArray *)keys { return [FMap().allKeys sortedArrayUsingComparator:^NSComparisonResult(NSString *x, NSString *y) {
+    return [(RealFor(x) ?: x) localizedCaseInsensitiveCompare:(RealFor(y) ?: y)]; }]; }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
-    return FT(@"Escribe el nombre real tal como lo tienes guardado y el nombre falso. Solo lo ves tú en tu teléfono; la otra persona no se entera. (La foto llega pronto.)",
-              @"Type the real name as you have it saved, and the fake name. Only you see it on your phone. (Photo coming soon.)");
+    return FT(@"Mantén presionada la foto de un contacto en la lista de chats para ponerle un nombre falso. La foto queda con las iniciales. Solo lo ves tú; la otra persona no se entera.",
+              @"Long-press a contact's photo in the chat list to set a fake name. The photo uses the initials. Only you see it.");
 }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return MAX(1, (NSInteger)[self keys].count); }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
@@ -73,48 +268,26 @@ __attribute__((constructor)) static void AZAFakeLoad(void) {
     c.backgroundColor = [AZATheme card]; c.textLabel.textColor = UIColor.labelColor; c.detailTextLabel.textColor = UIColor.secondaryLabelColor;
     if (k.count == 0) {
         c.textLabel.text = FT(@"Sin contactos falsos", @"No fake contacts");
-        c.detailTextLabel.text = FT(@"Toca + para agregar uno", @"Tap + to add one");
+        c.detailTextLabel.text = FT(@"Mantén presionada una foto para agregar", @"Long-press a photo to add");
         c.selectionStyle = UITableViewCellSelectionStyleNone;
+        c.imageView.image = nil;
         return c;
     }
-    NSString *real = k[ip.row];
-    c.textLabel.text = FakeMap()[real];
-    c.detailTextLabel.text = [FT(@"Real: ", @"Real: ") stringByAppendingString:real];
-    c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    NSString *jid = k[ip.row];
+    NSString *fake = FakeFor(jid) ?: @"";
+    NSString *real = RealFor(jid) ?: @"";
+    c.textLabel.text = fake;
+    c.detailTextLabel.text = real.length ? [FT(@"Real: ", @"Real: ") stringByAppendingString:real] : @"";
+    c.imageView.image = InitialsImage(fake, CGSizeMake(40, 40));
+    c.imageView.layer.cornerRadius = 20; c.imageView.clipsToBounds = YES;
+    c.selectionStyle = UITableViewCellSelectionStyleNone;
     return c;
-}
-- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
-    [t deselectRowAtIndexPath:ip animated:YES];
-    NSArray *k = [self keys];
-    if (k.count == 0) { [self add]; return; }
-    [self editReal:k[ip.row]];
 }
 - (BOOL)tableView:(UITableView *)t canEditRowAtIndexPath:(NSIndexPath *)ip { return [self keys].count > 0; }
 - (void)tableView:(UITableView *)t commitEditingStyle:(UITableViewCellEditingStyle)st forRowAtIndexPath:(NSIndexPath *)ip {
     if (st != UITableViewCellEditingStyleDelete) return;
     NSArray *k = [self keys]; if (ip.row >= (NSInteger)k.count) return;
-    NSMutableDictionary *m = [FakeMap() mutableCopy];
-    [m removeObjectForKey:k[ip.row]];
-    SaveFakeMap(m); [self.tableView reloadData];
-}
-- (void)add { [self editReal:nil]; }
-- (void)editReal:(NSString *)real {
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:FT(@"Contacto falso", @"Fake contact")
-                                                              message:FT(@"Nombre real (como lo tienes guardado) y nombre falso.", @"Real name (as saved) and fake name.")
-                                                       preferredStyle:UIAlertControllerStyleAlert];
-    [a addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.placeholder = FT(@"Nombre real", @"Real name"); tf.text = real; }];
-    [a addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.placeholder = FT(@"Nombre falso", @"Fake name"); tf.text = real ? FakeMap()[real] : @""; }];
-    __weak UIAlertController *wa = a;
-    [a addAction:[UIAlertAction actionWithTitle:FT(@"Guardar", @"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
-        NSCharacterSet *ws = NSCharacterSet.whitespaceAndNewlineCharacterSet;
-        NSString *r = [(wa.textFields[0].text ?: @"") stringByTrimmingCharactersInSet:ws];
-        NSString *f = [(wa.textFields[1].text ?: @"") stringByTrimmingCharactersInSet:ws];
-        NSMutableDictionary *m = [FakeMap() mutableCopy];
-        if (real && ![real isEqualToString:r]) [m removeObjectForKey:real];   // cambió el nombre real
-        if (r.length && f.length) m[r] = f;
-        SaveFakeMap(m); [self.tableView reloadData];
-    }]];
-    [a addAction:[UIAlertAction actionWithTitle:FT(@"Cancelar", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-    [self presentViewController:a animated:YES completion:nil];
+    NSMutableDictionary *m = [FMap() mutableCopy]; [m removeObjectForKey:k[ip.row]]; FSave(m);
+    [self.tableView reloadData];
 }
 @end
