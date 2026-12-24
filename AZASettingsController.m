@@ -32,6 +32,7 @@
 #import "AZABubbles.h"
 #import "AZANotifSound.h"
 #import "AZAReminders.h"
+#import "AZAFakeContacts.h"
 #import "AZAAwake.h"
 #import <objc/message.h>
 
@@ -722,6 +723,7 @@ static NSDate *gDeclinedAt = nil;
 - (void)bubble_edit  { [self azaPush:[AZABubblesController new]]; }
 - (void)notif_tone   { [self azaPush:[AZANotifSoundController new]]; }
 - (void)reminders    { [self azaPush:[AZARemindersController new]]; }
+- (void)fake_contact { [self azaPush:[AZAFakeContactsController new]]; }
 - (void)pins_list    { [self azaPush:[AZAPinsController new]]; }
 - (void)keyword_list { [self azaPush:[AZAWordsController new]]; }
 - (void)undo_secs {
