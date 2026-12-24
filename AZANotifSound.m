@@ -46,6 +46,16 @@ static NSString *SoundsDir(void) {
     return d;
 }
 static NSString *TonePath(void) { return [SoundsDir() stringByAppendingPathComponent:kToneFile]; }
+// Carpeta compartida (App Group) donde la extensión de notificaciones puede alcanzar el tono
+static NSString *GroupToneDir(void) {
+    NSString *gid = AZANotifGroupId();
+    if (!gid) return nil;
+    NSURL *c = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:gid];
+    if (!c) return nil;
+    NSString *d = [c.path stringByAppendingPathComponent:@"AZATones"];
+    [NSFileManager.defaultManager createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:nil];
+    return d;
+}
 
 static NSString *T(NSString *es, NSString *en) { return [AZATheme t:es en:en]; }
 
@@ -74,6 +84,14 @@ static void ActivateTone(BOOL on) {
     NSUserDefaults *g = GDEF();
     [g setBool:on forKey:@"notif_tone_on"];
     [g setObject:kToneFile forKey:@"notif_tone_file"];
+    if (on) {                                            // copiar al grupo para que la extensión lo alcance
+        NSString *gd = GroupToneDir();
+        if (gd) {
+            NSString *dst = [gd stringByAppendingPathComponent:kToneFile];
+            [NSFileManager.defaultManager removeItemAtPath:dst error:nil];
+            [NSFileManager.defaultManager copyItemAtPath:TonePath() toPath:dst error:nil];
+        }
+    }
 }
 static BOOL ToneOn(void) { return [GDEF() boolForKey:@"notif_tone_on"]; }
 static BOOL ToneExists(void) { return [NSFileManager.defaultManager fileExistsAtPath:TonePath()]; }
@@ -153,6 +171,18 @@ static BOOL ImportTone(NSURL *url, NSString **err) {
     free(s);
     if (!ok && err) *err = T(@"No pude guardar el tono.", @"Couldn't save the tone.");
     return ok;
+}
+
+// Diagnóstico al arrancar: deja en el registro el grupo, el estado y lo último que hizo la extensión
+__attribute__((constructor))
+static void AZANotifDiag(void) {
+    if ([NSBundle.mainBundle.bundlePath hasSuffix:@".appex"]) return;
+    NSUserDefaults *g = GDEF();
+    double at = [g doubleForKey:@"notif_tone_nse_at"];
+    AZALog(@"🔔 tono: grupo=%@ on=%d archivo=%@ existe=%d extensión=%@ @%.0f",
+           AZANotifGroupId() ?: @"(ninguno)", (int)[g boolForKey:@"notif_tone_on"],
+           [g stringForKey:@"notif_tone_file"] ?: @"-", (int)ToneExists(),
+           [g stringForKey:@"notif_tone_nse_status"] ?: @"-", at);
 }
 
 #pragma mark - Pantalla

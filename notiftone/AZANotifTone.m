@@ -60,12 +60,27 @@ static void AZANoteNSE(NSString *status, NSString *tone) {
     if (tone) [d setObject:tone forKey:@"notif_tone_nse_tone"];
 }
 
-// Nombre del tono activo, o nil si está apagado / sin elegir
+// Nombre del tono activo (y lo deja en el Library/Sounds de ESTA extensión), o nil si apagado.
+// El sistema resuelve el sonido por nombre en el contenedor del proceso; copiamos el archivo
+// compartido (del App Group) al Library/Sounds de la extensión para que lo encuentre.
 static NSString *AZAActiveTone(void) {
     NSUserDefaults *d = AZAGroupDefaults();
     if (!d || ![d boolForKey:@"notif_tone_on"]) return nil;
     NSString *name = [d stringForKey:@"notif_tone_file"];
-    return name.length ? name : nil;
+    if (!name.length) return nil;
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *gid = AZAGroupId();
+    NSURL *c = gid ? [fm containerURLForSecurityApplicationGroupIdentifier:gid] : nil;
+    NSString *src = c ? [[c.path stringByAppendingPathComponent:@"AZATones"] stringByAppendingPathComponent:name] : nil;
+    if (src && [fm fileExistsAtPath:src]) {
+        NSString *sounds = [NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"Sounds"];
+        [fm createDirectoryAtPath:sounds withIntermediateDirectories:YES attributes:nil error:nil];
+        NSString *dst = [sounds stringByAppendingPathComponent:name];
+        NSNumber *ss = [fm attributesOfItemAtPath:src error:nil][NSFileSize];
+        NSNumber *ds = [fm attributesOfItemAtPath:dst error:nil][NSFileSize];
+        if (!ds || ![ss isEqual:ds]) { [fm removeItemAtPath:dst error:nil]; [fm copyItemAtPath:src toPath:dst error:nil]; }
+    }
+    return name;
 }
 
 // ---- gancho de -[WANotificationService didReceiveNotificationRequest:withContentHandler:] ----
