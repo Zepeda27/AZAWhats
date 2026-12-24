@@ -639,10 +639,21 @@ static NSDate *gDeclinedAt = nil;
 #pragma mark - Actions
 
 - (void)toggleLanguage {
-    [AZATheme setLanguage:[[AZATheme language] isEqualToString:@"en"] ? @"es" : @"en"];
-    [self buildModel];
-    [self refreshTitle];
-    [self.tableView reloadData];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[AZATheme t:@"Idioma" en:@"Language"] message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    NSArray *codes = @[@"es", @"en"];        // para sumar francés u otro: agregar su código aquí y las traducciones
+    NSArray *names = @[@"Español", @"English"];
+    NSString *cur = [AZATheme language];
+    for (NSInteger i = 0; i < (NSInteger)codes.count; i++) {
+        NSString *code = codes[i];
+        NSString *name = [code isEqualToString:cur] ? [names[i] stringByAppendingString:@"  ✓"] : names[i];
+        [a addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+            [AZATheme setLanguage:code];
+            [self buildModel]; [self refreshTitle]; [self.tableView reloadData];
+        }]];
+    }
+    [a addAction:[UIAlertAction actionWithTitle:[AZATheme t:@"Cancelar" en:@"Cancel"] style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView = self.view; a.popoverPresentationController.sourceRect = self.view.bounds;
+    [self presentViewController:a animated:YES completion:nil];
 }
 
 - (void)azaPush:(UIViewController *)vc {
