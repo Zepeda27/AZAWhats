@@ -4,6 +4,8 @@
 #import <AVFoundation/AVFoundation.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <UserNotifications/UserNotifications.h>
+#import <objc/runtime.h>
 
 // =====================================================================
 // AZAWhats — Tono de notificación propio (notif_tone)
@@ -26,8 +28,11 @@ NSString *AZANotifGroupId(void) {
         if (!t) return;
         CFTypeRef v = SecTaskCopyValueForEntitlement(t, CFSTR("com.apple.security.application-groups"), NULL);
         if (v) {
-            if ([(__bridge id)v isKindOfClass:NSArray.class] && [(__bridge NSArray *)v count])
-                cached = [(__bridge NSArray *)v firstObject];
+            if ([(__bridge id)v isKindOfClass:NSArray.class] && [(__bridge NSArray *)v count]) {
+                // ordenar para que app y extensión elijan SIEMPRE el mismo grupo
+                NSArray *groups = [(__bridge NSArray *)v sortedArrayUsingSelector:@selector(compare:)];
+                cached = groups.firstObject;
+            }
             CFRelease(v);
         }
         CFRelease(t);
@@ -173,7 +178,34 @@ static BOOL ImportTone(NSURL *url, NSString **err) {
     return ok;
 }
 
-// Diagnóstico al arrancar: deja en el registro el grupo, el estado y lo último que hizo la extensión
+// --- Gancho en la APP ---
+// Cuando llega un mensaje con WhatsApp vivo (primer plano o los ~20s de fondo), la propia app
+// programa la notificación aquí mismo (no la extensión). Le cambiamos el sonido al tono elegido.
+static NSString *AppActiveTone(void) {
+    NSUserDefaults *g = GDEF();
+    if (![g boolForKey:@"notif_tone_on"]) return nil;
+    NSString *n = [g stringForKey:@"notif_tone_file"];
+    return (n.length && ToneExists()) ? n : nil;
+}
+static void (*oAddReq)(id, SEL, UNNotificationRequest *, void (^)(NSError *));
+static void nAddReq(id self, SEL _cmd, UNNotificationRequest *req, void (^h)(NSError *)) {
+    NSString *tone = AppActiveTone();
+    if (tone && [req isKindOfClass:UNNotificationRequest.class] && [req.content isKindOfClass:UNNotificationContent.class]) {
+        @try {
+            UNMutableNotificationContent *mc = [req.content mutableCopy];
+            if (mc) {
+                mc.sound = [UNNotificationSound soundNamed:tone];
+                UNNotificationRequest *nr = [UNNotificationRequest requestWithIdentifier:req.identifier content:mc trigger:req.trigger];
+                static dispatch_once_t once; dispatch_once(&once, ^{ AZALog(@"🔔 tono: cambié el sonido de un aviso de la app (%@)", tone); });
+                oAddReq(self, _cmd, nr, h);
+                return;
+            }
+        } @catch (__unused NSException *e) {}
+    }
+    oAddReq(self, _cmd, req, h);
+}
+
+// Diagnóstico al arrancar + instalar el gancho de avisos de la app
 __attribute__((constructor))
 static void AZANotifDiag(void) {
     if ([NSBundle.mainBundle.bundlePath hasSuffix:@".appex"]) return;
@@ -183,6 +215,16 @@ static void AZANotifDiag(void) {
            AZANotifGroupId() ?: @"(ninguno)", (int)[g boolForKey:@"notif_tone_on"],
            [g stringForKey:@"notif_tone_file"] ?: @"-", (int)ToneExists(),
            [g stringForKey:@"notif_tone_nse_status"] ?: @"-", at);
+
+    Class unc = objc_getClass("UNUserNotificationCenter");
+    SEL s = @selector(addNotificationRequest:withCompletionHandler:);
+    Method m = unc ? class_getInstanceMethod(unc, s) : NULL;
+    if (m) {
+        oAddReq = (void (*)(id, SEL, UNNotificationRequest *, void (^)(NSError *)))method_getImplementation(m);
+        if (!class_addMethod(unc, s, (IMP)nAddReq, method_getTypeEncoding(m) ?: "v32@0:8@16@?24"))
+            method_setImplementation(m, (IMP)nAddReq);
+        AZALog(@"🔔 tono: gancho de avisos de la app puesto");
+    } else AZALog(@"🔔 tono: no encontré UNUserNotificationCenter");
 }
 
 #pragma mark - Pantalla

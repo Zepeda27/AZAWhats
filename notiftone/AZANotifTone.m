@@ -37,8 +37,11 @@ static NSString *AZAGroupId(void) {
         if (!t) return;
         CFTypeRef v = SecTaskCopyValueForEntitlement(t, CFSTR("com.apple.security.application-groups"), NULL);
         if (v) {
-            if ([(__bridge id)v isKindOfClass:NSArray.class] && [(__bridge NSArray *)v count])
-                cached = [(__bridge NSArray *)v firstObject];
+            if ([(__bridge id)v isKindOfClass:NSArray.class] && [(__bridge NSArray *)v count]) {
+                // ordenar para que app y extensión elijan SIEMPRE el mismo grupo
+                NSArray *groups = [(__bridge NSArray *)v sortedArrayUsingSelector:@selector(compare:)];
+                cached = groups.firstObject;
+            }
             CFRelease(v);
         }
         CFRelease(t);

@@ -331,6 +331,9 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Borrado de emergencia", @"Emergency wipe"), @"emergency_wipe"),
             T(L(@"Ocultar contenido en notificaciones", @"Hide notification content"), L(@"Se ve quién escribe, no el mensaje", @"Shows who, not the message"), @"hide_notif_content", NO),
         ]),
+        S(L(@"Notificaciones", @"Notifications"), @"bell.badge", @[
+            B(L(@"Tono de notificación", @"Notification tone"), @"notif_tone"),
+        ]),
         S(L(@"Apariencia", @"Appearance"), @"paintpalette", @[
             T(L(@"Avatares cuadrados", @"Square avatars"), L(@"En Chats, Llamadas y tu perfil", @"In Chats, Calls and your profile"), @"square_avatars", YES),
             T(L(@"AW en la barra de abajo", @"AW in the bottom bar"), L(@"Abre este menú y quita el botón flotante", @"Opens this menu and removes the floating button"), @"aw_tab", NO),
@@ -346,7 +349,6 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Personalizar burbujas", @"Customize bubbles"), @"bubble_edit"),
             BS(L(@"Tema por chat", @"Per-chat theme"), L(@"Colores y fondo distintos para cada quien", @"Different colors and wallpaper for each chat"), @"theme_per_chat"),
             BS(L(@"Sonidos", @"Sounds"), L(@"Al enviar y al recibir en un chat", @"When sending and receiving in a chat"), @"sounds"),
-            B(L(@"Tono de notificación", @"Notification tone"), @"notif_tone"),
             B(L(@"Icono de la app", @"App icon"), @"app_icon"),
             B(L(@"Idioma: ", @"Language: "), @"toggleLanguage"),
         ]),
