@@ -226,7 +226,9 @@ static BOOL ImportTone(NSURL *url, NSString **err) {
         else [self toast:T(@"No se pudo", @"Failed")];
         [self.tableView reloadData];
     } else if (ip.row == 1) {
-        UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeAudio, UTTypeItem]];
+        // asCopy:YES = modo copia: iOS copia (y baja de iCloud) el archivo a la app. Sin esto,
+        // los archivos que no se dejan "abrir" en su sitio salen en gris y no se pueden elegir.
+        UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeAudio, UTTypeItem] asCopy:YES];
         p.delegate = self; p.allowsMultipleSelection = NO;
         [self presentViewController:p animated:YES completion:nil];
     } else {
