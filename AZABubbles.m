@@ -36,7 +36,11 @@ static UIColor *AZAInColor(void) { return AZAPrefOn(@"bubble_custom") ? AZAHexCo
 #pragma mark - Ganchos (color y redondeo)
 
 static UIColor *(*oOut)(id, SEL), *(*oIn)(id, SEL);
-static UIColor *nOut(id self, SEL _cmd) { UIColor *c = AZAOutColor(); return c ?: oOut(self, _cmd); }
+static UIColor *nOut(id self, SEL _cmd) {
+    UIColor *c = AZAOutColor();
+    static dispatch_once_t once; dispatch_once(&once, ^{ AZALog(@"🫧 burbujas: color de salida pedido (custom=%@, on=%d)", c ? @"sí" : @"no", AZAPrefOn(@"bubble_custom")); });
+    return c ?: oOut(self, _cmd);
+}
 static UIColor *nIn(id self, SEL _cmd) { UIColor *c = AZAInColor(); return c ?: oIn(self, _cmd); }
 
 // La esquina visible la decide el trazado del globito (BorderlessBubbleViewShapeLayout.outerCornerRadius);
@@ -54,12 +58,24 @@ static double (*oRadius)(id, SEL);
 static double nRadius(id self, SEL _cmd) { return AZACornerFor(oRadius(self, _cmd)); }
 static double (*oOuter)(id, SEL);
 static double nOuter(id self, SEL _cmd) { return AZACornerFor(oOuter(self, _cmd)); }
-static void AZAHook(const char *cls, SEL s, void *to, void **old, const char *types) {
+static id (*oMask)(id, SEL, CGSize);
+static id nMask(id self, SEL _cmd, CGSize sz) {
+    id orig = oMask(self, _cmd, sz);
+    static dispatch_once_t once; dispatch_once(&once, ^{ AZALog(@"🫧 burbujas: máscara es %@ (%.0fx%.0f)", [orig class], sz.width, sz.height); });
+    NSInteger n = [NSUserDefaults.standardUserDefaults integerForKey:kCorner];
+    if (!AZAPrefOn(@"bubble_custom") || n == 0 || sz.width < 2 || sz.height < 2) return orig;
+    double r = n == 1 ? 4 : n == 2 ? 20 : 30;
+    r = MIN(r, MIN(sz.width, sz.height) / 2);
+    if ([orig isKindOfClass:UIBezierPath.class]) return [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, sz.width, sz.height) cornerRadius:r];
+    return orig;                                                   // tipo inesperado: no arriesgar
+}
+static BOOL AZAHook(const char *cls, SEL s, void *to, void **old, const char *types) {
     Class c = objc_getClass(cls);
     Method m = c ? class_getInstanceMethod(c, s) : NULL;
-    if (!m || strcmp(method_getTypeEncoding(m) ?: "", types)) { AZALog(@"🫧 burbujas: cambió %s", sel_getName(s)); return; }
+    if (!m || strcmp(method_getTypeEncoding(m) ?: "", types)) { AZALog(@"🫧 burbujas: no está %s (%s)", sel_getName(s), c ? (method_getTypeEncoding(m) ?: "falta") : "clase falta"); return NO; }
     *old = (void *)method_getImplementation(m);
     if (!class_addMethod(c, s, (IMP)to, types)) method_setImplementation(m, (IMP)to);
+    return YES;
 }
 // Repinta las burbujas que se ven, sin tener que reabrir el chat
 static void AZABubblesRefresh(void) {
@@ -79,10 +95,12 @@ static void AZABubblesRefresh(void) {
 
 __attribute__((constructor)) static void AZABubblesLoad(void) {
     if ([NSBundle.mainBundle.bundlePath hasSuffix:@".appex"]) return;
-    AZAHook("WDSColorScheme", @selector(bubbleSurfaceOutgoing), (void *)nOut, (void **)&oOut, "@16@0:8");
-    AZAHook("WDSColorScheme", @selector(bubbleSurfaceIncoming), (void *)nIn, (void **)&oIn, "@16@0:8");
-    AZAHook("WDSBubbleView", @selector(bodyCornerRadius), (void *)nRadius, (void **)&oRadius, "d16@0:8");
-    AZAHook("BorderlessBubbleViewShapeLayout", @selector(outerCornerRadius), (void *)nOuter, (void **)&oOuter, "d16@0:8");
+    BOOL a = AZAHook("WDSColorScheme", @selector(bubbleSurfaceOutgoing), (void *)nOut, (void **)&oOut, "@16@0:8");
+    BOOL b = AZAHook("WDSColorScheme", @selector(bubbleSurfaceIncoming), (void *)nIn, (void **)&oIn, "@16@0:8");
+    BOOL c = AZAHook("WDSBubbleView", @selector(bodyCornerRadius), (void *)nRadius, (void **)&oRadius, "d16@0:8");
+    BOOL d = AZAHook("BorderlessBubbleViewShapeLayout", @selector(outerCornerRadius), (void *)nOuter, (void **)&oOuter, "d16@0:8");
+    BOOL e = AZAHook("WDSBubbleView", @selector(contentMaskPathForSize:), (void *)nMask, (void **)&oMask, "@32@0:8{CGSize=dd}16");
+    AZALog(@"🫧 burbujas: cargado color=%d in=%d body=%d outer=%d mask=%d", a, b, c, d, e);
 }
 
 #pragma mark - Pantalla
