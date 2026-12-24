@@ -50,6 +50,7 @@ static UIView *AZABox(id bar) {                                    // la caja de
     return [t isKindOfClass:UIView.class] ? t : nil;
 }
 
+static void AZASent(NSString *t) { [NSNotificationCenter.defaultCenter postNotificationName:@"AZAMessageSent" object:[(t ?: @"") copy]]; }
 static void AZAStopWait(void) {
     [gTick invalidate]; gTick = nil;
     AZABox(gBar).alpha = 1;
@@ -60,9 +61,11 @@ static void AZAStopWait(void) {
 static void AZASendNow(NSString *why) {
     id bar = gBar;
     if (!bar) return;
+    NSString *t = [gText copy];
     AZAStopWait();
     AZALog(@"↩️ envío: sale (%@)", why);
     oSend(bar, @selector(send));
+    AZASent(t);
 }
 
 @interface AZAUndoTap : NSObject
@@ -148,7 +151,7 @@ static BOOL AZACanWait(id bar) {
 static void nSend(id self, SEL _cmd) {
     if (gBar == self && gBar) { AZASendNow(@"tocó otra vez"); return; }
     if (gBar) AZASendNow(@"otro chat");
-    if (!AZACanWait(self)) { oSend(self, _cmd); return; }
+    if (!AZACanWait(self)) { NSString *t = AZATextIn(self); oSend(self, _cmd); AZASent(t); return; }
     NSInteger secs = [NSUserDefaults.standardUserDefaults integerForKey:@"aza_undo_secs"];
     if (secs < 2 || secs > 30) secs = 5;
     gBar = self;
