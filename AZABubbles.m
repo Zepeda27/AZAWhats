@@ -39,17 +39,21 @@ static UIColor *(*oOut)(id, SEL), *(*oIn)(id, SEL);
 static UIColor *nOut(id self, SEL _cmd) { UIColor *c = AZAOutColor(); return c ?: oOut(self, _cmd); }
 static UIColor *nIn(id self, SEL _cmd) { UIColor *c = AZAInColor(); return c ?: oIn(self, _cmd); }
 
-static double (*oRadius)(id, SEL);
-static double nRadius(id self, SEL _cmd) {
-    double o = oRadius(self, _cmd);
+// La esquina visible la decide el trazado del globito (BorderlessBubbleViewShapeLayout.outerCornerRadius);
+// bodyCornerRadius es solo el del contenido. Se tocan los dos para que cuadre.
+static double AZACornerFor(double o) {
     if (!AZAPrefOn(@"bubble_custom")) return o;
     switch ([NSUserDefaults.standardUserDefaults integerForKey:kCorner]) {       // 0 normal, 1 cuadradas, 2 redondas, 3 muy redondas
-        case 1: return MIN(o, 5);
-        case 2: return MAX(o, 17);
-        case 3: return MAX(o, 24);
+        case 1: return 3;
+        case 2: return MAX(o, 20);
+        case 3: return MAX(o, 30);
         default: return o;
     }
 }
+static double (*oRadius)(id, SEL);
+static double nRadius(id self, SEL _cmd) { return AZACornerFor(oRadius(self, _cmd)); }
+static double (*oOuter)(id, SEL);
+static double nOuter(id self, SEL _cmd) { return AZACornerFor(oOuter(self, _cmd)); }
 static void AZAHook(const char *cls, SEL s, void *to, void **old, const char *types) {
     Class c = objc_getClass(cls);
     Method m = c ? class_getInstanceMethod(c, s) : NULL;
@@ -78,6 +82,7 @@ __attribute__((constructor)) static void AZABubblesLoad(void) {
     AZAHook("WDSColorScheme", @selector(bubbleSurfaceOutgoing), (void *)nOut, (void **)&oOut, "@16@0:8");
     AZAHook("WDSColorScheme", @selector(bubbleSurfaceIncoming), (void *)nIn, (void **)&oIn, "@16@0:8");
     AZAHook("WDSBubbleView", @selector(bodyCornerRadius), (void *)nRadius, (void **)&oRadius, "d16@0:8");
+    AZAHook("BorderlessBubbleViewShapeLayout", @selector(outerCornerRadius), (void *)nOuter, (void **)&oOuter, "d16@0:8");
 }
 
 #pragma mark - Pantalla

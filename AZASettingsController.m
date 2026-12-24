@@ -1,5 +1,6 @@
 #import "AZASettingsController.h"
 #import "AZATheme.h"
+#import "AZACards.h"
 #import "AZAIcons.h"
 #import "AZAFonts.h"
 #import "AZAColors.h"
@@ -139,6 +140,9 @@ typedef NS_ENUM(NSInteger, AZARowType) {
 @end
 
 @implementation AZASettingsController
+{
+    UIView *_restartBar;
+}
 
 - (instancetype)init {
     if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {
@@ -526,6 +530,9 @@ static NSDate *gDeclinedAt = nil;
     [[NSUserDefaults standardUserDefaults] setBool:sw.on forKey:row.key];
     [[NSUserDefaults standardUserDefaults] synchronize];
     [[NSNotificationCenter defaultCenter] postNotificationName:kAZAPrefChanged object:row.key];
+    static NSSet *needsRestart;
+    if (!needsRestart) needsRestart = [NSSet setWithArray:@[@"status_grid", @"status_tray", @"status_tray_top", @"theme_all", @"auto_translate", @"background_mode", @"wake_move"]];
+    if ([needsRestart containsObject:row.key]) [self showRestartBar];
     if ([row.key isEqualToString:@"status_grid"]) {
         [self alert:nil message:[AZATheme t:@"Cierra WhatsApp por completo y vuelve a abrirlo para ver el cambio en Novedades."
                                          en:@"Fully close WhatsApp and open it again to see the change in Updates."]];
@@ -924,6 +931,95 @@ static NSDate *gDeclinedAt = nil;
         // Un momento para que WhatsApp guarde lo suyo al pasar a segundo plano
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{ exit(0); });
+    });
+}
+
+// Barra "Reiniciar para aplicar": aparece abajo cuando cambias algo que necesita reabrir WhatsApp
+- (void)showRestartBar {
+    if (_restartBar) {
+        [self.view bringSubviewToFront:_restartBar];
+        return;
+    }
+    UIView *host = self.navigationController.view ?: self.view;
+    UIControl *bar = [[UIControl alloc] init];
+    bar.translatesAutoresizingMaskIntoConstraints = NO;
+    [bar addTarget:self action:@selector(azaRestart) forControlEvents:UIControlEventTouchUpInside];
+
+    UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThickMaterial]];
+    blur.translatesAutoresizingMaskIntoConstraints = NO;
+    blur.userInteractionEnabled = NO;
+
+    UIView *pill = [[UIView alloc] init];
+    pill.translatesAutoresizingMaskIntoConstraints = NO;
+    pill.backgroundColor = [AZATheme accent];
+    pill.layer.cornerRadius = 26; pill.layer.cornerCurve = kCACornerCurveContinuous;
+    pill.userInteractionEnabled = NO;
+
+    UIColor *ink = AZAInkOn([AZATheme accent]);
+    UIImageView *ico = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"arrow.triangle.2.circlepath" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightBold]]];
+    ico.tintColor = ink;
+    UILabel *lab = AZAText([AZATheme t:@"Reiniciar para aplicar los cambios" en:@"Restart to apply the changes"], 16, UIFontWeightSemibold, ink);
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[ico, lab]];
+    row.spacing = 9; row.alignment = UIStackViewAlignmentCenter;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [pill addSubview:row];
+    [bar addSubview:blur];
+    [bar addSubview:pill];
+    [host addSubview:bar];
+    [NSLayoutConstraint activateConstraints:@[
+        [bar.leadingAnchor constraintEqualToAnchor:host.leadingAnchor], [bar.trailingAnchor constraintEqualToAnchor:host.trailingAnchor], [bar.bottomAnchor constraintEqualToAnchor:host.bottomAnchor],
+        [blur.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor], [blur.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor], [blur.topAnchor constraintEqualToAnchor:bar.topAnchor], [blur.bottomAnchor constraintEqualToAnchor:bar.bottomAnchor],
+        [pill.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor constant:16], [pill.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor constant:-16],
+        [pill.topAnchor constraintEqualToAnchor:bar.topAnchor constant:10],
+        [pill.bottomAnchor constraintEqualToAnchor:bar.safeAreaLayoutGuide.bottomAnchor constant:-10], [pill.heightAnchor constraintEqualToConstant:52],
+        [row.centerXAnchor constraintEqualToAnchor:pill.centerXAnchor], [row.centerYAnchor constraintEqualToAnchor:pill.centerYAnchor],
+    ]];
+    _restartBar = bar;
+    [host layoutIfNeeded];
+    if (!UIAccessibilityIsReduceMotionEnabled()) {
+        bar.transform = CGAffineTransformMakeTranslation(0, bar.bounds.size.height);
+        [UIView animateWithDuration:0.5 delay:0 usingSpringWithDamping:0.8 initialSpringVelocity:0 options:0 animations:^{ bar.transform = CGAffineTransformIdentity; } completion:nil];
+    }
+    self.tableView.contentInset = UIEdgeInsetsMake(self.tableView.contentInset.top, 0, 64, 0);
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+}
+
+// Cierra WhatsApp con una animación limpia para que al reabrir entren los cambios
+- (void)azaRestart {
+    UIWindow *w = self.view.window;
+    if (w) {
+        UIView *cover = [[UIView alloc] initWithFrame:w.bounds];
+        cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        cover.backgroundColor = [AZATheme background];
+        cover.alpha = 0;
+        UILabel *logo = AZAText(@"AW", 72, UIFontWeightHeavy, [AZATheme gold]);
+        UILabel *title = AZAText([AZATheme t:@"Reiniciando AZAWhats" en:@"Restarting AZAWhats"], 22, UIFontWeightBold, UIColor.labelColor);
+        UILabel *hint = AZAText([AZATheme t:@"WhatsApp se va a cerrar. Ábrelo de nuevo para ver los cambios." en:@"WhatsApp will close. Open it again to see the changes."], 15, UIFontWeightRegular, UIColor.secondaryLabelColor);
+        hint.textAlignment = NSTextAlignmentCenter; hint.numberOfLines = 0;
+        UIStackView *st = [[UIStackView alloc] initWithArrangedSubviews:@[logo, title, hint]];
+        st.axis = UILayoutConstraintAxisVertical; st.alignment = UIStackViewAlignmentCenter; st.spacing = 10;
+        st.translatesAutoresizingMaskIntoConstraints = NO;
+        [cover addSubview:st];
+        [w addSubview:cover];
+        [NSLayoutConstraint activateConstraints:@[
+            [st.centerXAnchor constraintEqualToAnchor:cover.centerXAnchor], [st.centerYAnchor constraintEqualToAnchor:cover.centerYAnchor],
+            [st.widthAnchor constraintLessThanOrEqualToAnchor:cover.widthAnchor constant:-64],
+        ]];
+        BOOL calm = UIAccessibilityIsReduceMotionEnabled();
+        if (!calm) logo.transform = CGAffineTransformMakeScale(0.6, 0.6);
+        [UIView animateWithDuration:0.3 animations:^{ cover.alpha = 1; }];
+        [UIView animateWithDuration:0.7 delay:0.1 usingSpringWithDamping:0.6 initialSpringVelocity:0 options:0 animations:^{ logo.transform = CGAffineTransformIdentity; } completion:nil];
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UIApplication *app = [UIApplication sharedApplication];
+        SEL home = NSSelectorFromString(@"suspend");
+        if ([app respondsToSelector:home]) {
+            #pragma clang diagnostic push
+            #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+            [app performSelector:home];
+            #pragma clang diagnostic pop
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ exit(0); });
     });
 }
 
