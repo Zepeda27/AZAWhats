@@ -28,6 +28,7 @@
 #import "AZAWords.h"
 #import "AZAPins.h"
 #import "AZAWall.h"
+#import "AZABubbles.h"
 #import "AZAAwake.h"
 #import <objc/message.h>
 
@@ -225,7 +226,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"emergency_wipe": @"trash.circle", @"hide_notif_content": @"bell.slash",
             // Apariencia
             @"fonts": @"textformat", @"text_size": @"textformat.size",
-            @"themes": @"paintpalette", @"theme_per_chat": @"paintbrush", @"theme_all": @"rectangle.3.group", @"theme_veil": @"circle.lefthalf.filled", @"send_fx": @"sparkles",
+            @"themes": @"paintpalette", @"theme_per_chat": @"paintbrush", @"theme_all": @"rectangle.3.group", @"theme_veil": @"circle.lefthalf.filled", @"send_fx": @"sparkles", @"bubble_custom": @"bubble.right.fill", @"bubble_edit": @"paintpalette",
             @"sounds": @"speaker.wave.2", @"app_icon": @"app.badge",
             @"nav_bar": @"squares.below.rectangle", @"toggleLanguage": @"character.bubble",
             @"block_ads": @"nosign", @"square_avatars": @"person.crop.square", @"aw_tab": @"dock.rectangle",
@@ -335,6 +336,8 @@ static NSString *AZAIconFor(NSString *key) {
             T(L(@"Ver el tema en todas partes", @"Show the theme everywhere"), L(@"El tema de WhatsApp también en Chats, Novedades, Llamadas y Tú", @"WhatsApp's theme in Chats, Updates, Calls and You too"), @"theme_all", NO),
             BS(L(@"Fuerza del fondo", @"Background strength"), [@[L(@"Ahora: normal", @"Now: normal"), L(@"Ahora: suave", @"Now: soft"), L(@"Ahora: fuerte", @"Now: strong")] objectAtIndex:MIN(2, MAX(0, [NSUserDefaults.standardUserDefaults integerForKey:@"aza_wall_veil"]))], @"theme_veil"),
             T(L(@"Efecto al enviar", @"Send effect"), L(@"Cae confeti, corazones, globos o destellos con 🎉 ❤️ 🎈 ✨", @"Confetti, hearts, balloons or sparkles fall with 🎉 ❤️ 🎈 ✨"), @"send_fx", NO),
+            T(L(@"Burbujas a tu gusto", @"Bubbles your way"), L(@"Cambia el color de tus mensajes y el redondeo de las esquinas", @"Change your messages' color and corner roundness"), @"bubble_custom", NO),
+            B(L(@"Personalizar burbujas", @"Customize bubbles"), @"bubble_edit"),
             BS(L(@"Tema por chat", @"Per-chat theme"), L(@"Colores y fondo distintos para cada quien", @"Different colors and wallpaper for each chat"), @"theme_per_chat"),
             BS(L(@"Sonidos", @"Sounds"), L(@"Al enviar y al recibir en un chat", @"When sending and receiving in a chat"), @"sounds"),
             B(L(@"Icono de la app", @"App icon"), @"app_icon"),
@@ -689,6 +692,7 @@ static NSDate *gDeclinedAt = nil;
     [self presentViewController:a animated:YES completion:nil];
 }
 - (void)wake_log     { [self azaPush:[AZAWakesController new]]; }
+- (void)bubble_edit  { [self azaPush:[AZABubblesController new]]; }
 - (void)pins_list    { [self azaPush:[AZAPinsController new]]; }
 - (void)keyword_list { [self azaPush:[AZAWordsController new]]; }
 - (void)undo_secs {
