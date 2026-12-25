@@ -81,6 +81,9 @@ jobs:
           python3 -m pip install --quiet lief
           mkdir -p rp && (cd rp && unzip -qo ../AZAWhats-unsigned.ipa)
           APP="$(ls -d rp/Payload/*.app | head -1)"
+          # Marcador de build DENTRO del .app: el bot lo lee (azabuild.txt) para
+          # saber qué versión sirve, y la app compara con su AZA_BUILD para avisar.
+          printf '%s' "${RUN}" > "$APP/azabuild.txt"
           # Reemplazar el ElleKit de cyan por el de AZASing (el que SÍ funciona).
           for FW in "$APP"/Frameworks/CydiaSubstrate.framework "$APP"/Frameworks/*ellekit* "$APP"/Frameworks/*Substrate*; do
             [ -e "$FW" ] || continue

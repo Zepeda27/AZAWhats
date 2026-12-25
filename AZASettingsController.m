@@ -455,6 +455,23 @@ static NSDate *gLastCheck = nil;         // última revisión automática que s�
 static int gDeclined = 0;                // versión a la que dijo "Ahora no"
 static NSDate *gDeclinedAt = nil;
 
+// Config que el bot deja DENTRO de la app al firmar (aza_update.json: base + token
+// del cliente). Si existe, el updater pasa por el bot (que re-firma con el
+// certificado de cada quien); si no, usa GitHub como siempre. Se lee una sola vez.
+static NSDictionary *AZABotConfig(void) {
+    static NSDictionary *cfg = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSString *p = [[NSBundle mainBundle] pathForResource:@"aza_update" ofType:@"json"];
+        NSData *d = p ? [NSData dataWithContentsOfFile:p] : nil;
+        id j = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+        if ([j isKindOfClass:[NSDictionary class]]
+            && [j[@"base"] isKindOfClass:[NSString class]]
+            && [j[@"token"] isKindOfClass:[NSString class]]) cfg = j;
+    });
+    return cfg;
+}
+
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
     AZAFontsSetMenuOpen(NO);
@@ -808,6 +825,42 @@ static NSDate *gDeclinedAt = nil;
 
 // silent=YES => solo avisa si hay una versión nueva (no molesta si ya está al día).
 - (void)azaCheckUpdate:(BOOL)silent {
+    NSDictionary *bot = AZABotConfig();
+    if (bot) { [self azaCheckViaBot:bot silent:silent]; return; }
+    [self azaCheckGitHub:silent];
+}
+
+// Pregunta al bot: GET {base}/v/{token}/{app} -> {build, manifest, body}.
+// El manifest apunta al bot, que sirve el .ipa re-firmado con el certificado
+// de ESTE cliente -> instalación OTA de un toque, sin firmar nada a mano.
+- (void)azaCheckViaBot:(NSDictionary *)bot silent:(BOOL)silent {
+    NSString *app = [bot[@"app"] isKindOfClass:[NSString class]] ? bot[@"app"] : @"azawhats";
+    NSString *base = bot[@"base"];
+    if ([base hasSuffix:@"/"]) base = [base substringToIndex:base.length - 1];
+    NSString *url = [NSString stringWithFormat:@"%@/v/%@/%@", base, bot[@"token"], app];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:url]];
+    [req setValue:@"AZAWhats" forHTTPHeaderField:@"User-Agent"];
+    req.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    req.timeoutInterval = 15;
+    [[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+        long code = [resp isKindOfClass:[NSHTTPURLResponse class]] ? (long)[(NSHTTPURLResponse *)resp statusCode] : 0;
+        id j = (!err && data && code < 400) ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        if (![j isKindOfClass:[NSDictionary class]] || ![j[@"build"] respondsToSelector:@selector(intValue)]) {
+            AZALog(@"🔔 aviso: el bot no contestó (%ld); pruebo GitHub", code);
+            dispatch_async(dispatch_get_main_queue(), ^{ [self azaCheckGitHub:silent]; });
+            return;
+        }
+        int latest = [j[@"build"] intValue];
+        NSString *manifest = [j[@"manifest"] isKindOfClass:[NSString class]] ? j[@"manifest"] : nil;
+        NSString *body = [j[@"body"] isKindOfClass:[NSString class]] ? j[@"body"] : nil;
+        NSString *tag = [NSString stringWithFormat:@"b%d", latest];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self azaFound:tag page:nil body:body manifest:manifest silent:silent];
+        });
+    }] resume];
+}
+
+- (void)azaCheckGitHub:(BOOL)silent {
     NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:
         [NSURL URLWithString:@"https://api.github.com/repos/Zepeda27/AZAWhats/releases/latest"]];
     [req setValue:@"AZAWhats" forHTTPHeaderField:@"User-Agent"];
