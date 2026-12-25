@@ -3,6 +3,7 @@
 #import <objc/message.h>
 #import "AZATheme.h"
 #import "AZALog.h"
+#import "AZAFocus.h"
 
 // =====================================================================
 // AZAWhats — Contacto falso (aza_fake)
@@ -167,6 +168,12 @@ static UIViewController *TopVC(void) {
             @try { [cell setNeedsLayout]; } @catch (__unused NSException *e) {}
         }]];
     }
+    BOOL allowed = AZAFocusAllowed(jid);
+    NSString *shown = fake.length ? fake : real;
+    [a addAction:[UIAlertAction actionWithTitle:(allowed ? FT(@"Quitar de concentración", @"Remove from focus") : FT(@"Permitir en concentración", @"Allow in focus mode"))
+                                          style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        AZAFocusSetAllowed(jid, shown, !allowed);
+    }]];
     [a addAction:[UIAlertAction actionWithTitle:FT(@"Cancelar", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     if (a.popoverPresentationController) { a.popoverPresentationController.sourceView = cell; a.popoverPresentationController.sourceRect = [cell bounds]; }
     [top presentViewController:a animated:YES completion:nil];

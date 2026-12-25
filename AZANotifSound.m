@@ -1,6 +1,7 @@
 #import "AZANotifSound.h"
 #import "AZATheme.h"
 #import "AZALog.h"
+#import "AZAFocus.h"
 #import <AVFoundation/AVFoundation.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -189,6 +190,13 @@ static NSString *AppActiveTone(void) {
 }
 static void (*oAddReq)(id, SEL, UNNotificationRequest *, void (^)(NSError *));
 static void nAddReq(id self, SEL _cmd, UNNotificationRequest *req, void (^h)(NSError *)) {
+    // Modo concentración: oculta el aviso si el chat no está permitido (nunca a los recordatorios).
+    if ([req isKindOfClass:UNNotificationRequest.class] && [req.content isKindOfClass:UNNotificationContent.class]
+        && ![req.identifier hasPrefix:@"aza_rem_"]
+        && AZAFocusShouldSuppress(req.content.threadIdentifier, req.content.title)) {
+        if (h) h(nil);
+        return;
+    }
     NSString *tone = AppActiveTone();
     if ([req.identifier hasPrefix:@"aza_rem_"]) tone = nil;   // los recordatorios conservan su propio sonido
     if (tone && [req isKindOfClass:UNNotificationRequest.class] && [req.content isKindOfClass:UNNotificationContent.class]) {

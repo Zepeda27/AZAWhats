@@ -34,6 +34,7 @@
 #import "AZAReminders.h"
 #import "AZAFakeContacts.h"
 #import "AZAKeepAwake.h"
+#import "AZAFocus.h"
 #import "AZAAwake.h"
 #import <objc/message.h>
 
@@ -237,7 +238,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"themes": @"paintpalette", @"theme_per_chat": @"paintbrush", @"theme_all": @"rectangle.3.group", @"theme_veil": @"circle.lefthalf.filled", @"send_fx": @"sparkles", @"bubble_custom": @"bubble.right.fill", @"bubble_edit": @"paintpalette",
             @"sounds": @"speaker.wave.2", @"app_icon": @"app.badge",
             @"nav_bar": @"squares.below.rectangle", @"toggleLanguage": @"character.bubble",
-            @"block_ads": @"nosign", @"square_avatars": @"person.crop.square", @"aw_tab": @"dock.rectangle", @"hide_metaai": @"wand.and.stars", @"notif_tone": @"bell.badge", @"keep_awake": @"bolt.circle", @"reminders": @"bell.and.waveform",
+            @"block_ads": @"nosign", @"square_avatars": @"person.crop.square", @"aw_tab": @"dock.rectangle", @"hide_metaai": @"wand.and.stars", @"notif_tone": @"bell.badge", @"keep_awake": @"bolt.circle", @"focus_mode": @"moon.circle", @"reminders": @"bell.and.waveform",
             // Ubicación
             @"fake_location": @"mappin.and.ellipse", @"fake_route": @"location.north.line", @"fake_place": @"map", @"route_edit": @"arrow.triangle.turn.up.right.diamond",
             @"saved_locations": @"bookmark", @"location_history": @"clock.arrow.circlepath",
@@ -337,6 +338,7 @@ static NSString *AZAIconFor(NSString *key) {
         S(L(@"Notificaciones", @"Notifications"), @"bell.badge", @[
             B(L(@"Tono de notificación", @"Notification tone"), @"notif_tone"),
             B(L(@"Mantener activo", @"Keep active"), @"keep_awake"),
+            B(L(@"Modo concentración", @"Focus mode"), @"focus_mode"),
         ]),
         S(L(@"Recordatorios", @"Reminders"), @"bell.and.waveform", @[
             B(L(@"Cumpleaños, clientes y tareas", @"Birthdays, clients and tasks"), @"reminders"),
@@ -517,10 +519,14 @@ static NSDate *gDeclinedAt = nil;
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [t deselectRowAtIndexPath:ip animated:YES];
     if ([self isRoot]) {
-        if ([self categoryAt:ip] == 8) { [self azaPush:[AZABackupController new]]; return; }      // Respaldo
-        if ([self categoryAt:ip] == 9) { [self azaPush:[AZAStorageController new]]; return; }     // Almacenamiento
+        // Respaldo y Almacenamiento tienen pantalla propia. Se identifican por su nombre
+        // (no por un índice fijo) para no romperse al agregar o reordenar secciones.
+        NSInteger cat = [self categoryAt:ip];
+        NSString *header = (cat >= 0 && cat < (NSInteger)self.sections.count) ? self.sections[cat].header : nil;
+        if ([header isEqualToString:[AZATheme t:@"Respaldo" en:@"Backup"]]) { [self azaPush:[AZABackupController new]]; return; }
+        if ([header isEqualToString:[AZATheme t:@"Almacenamiento" en:@"Storage"]]) { [self azaPush:[AZAStorageController new]]; return; }
         AZASettingsController *vc = [AZASettingsController new];
-        vc.categoryIndex = [self categoryAt:ip];
+        vc.categoryIndex = cat;
         [self azaPush:vc];
         return;
     }
@@ -725,6 +731,7 @@ static NSDate *gDeclinedAt = nil;
 - (void)bubble_edit  { [self azaPush:[AZABubblesController new]]; }
 - (void)notif_tone   { [self azaPush:[AZANotifSoundController new]]; }
 - (void)keep_awake   { [self azaPush:[AZAKeepAwakeController new]]; }
+- (void)focus_mode   { [self azaPush:[AZAFocusController new]]; }
 - (void)reminders    { [self azaPush:[AZARemindersController new]]; }
 - (void)fake_contact { [self azaPush:[AZAFakeContactsController new]]; }
 - (void)pins_list    { [self azaPush:[AZAPinsController new]]; }
