@@ -250,10 +250,19 @@ static void AZAWatching(void) { if (!gClosing) AZAStep("viendo un estado"); }
 %new
 - (void)azaSaveCurrentStatus {
     NSString *kept = [self azaKeepShown:NO];
-    BOOL vid = [@[@"mp4", @"mov", @"m4v"] containsObject:kept.pathExtension ?: @""];
+    BOOL vid = [@[@"mp4", @"mov", @"m4v"] containsObject:(kept.pathExtension.lowercaseString ?: @"")];
+    // Lo que el usuario descarga a propósito también va a Fotos (galería).
+    if (kept) {
+        if (vid) {
+            if (UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(kept)) UISaveVideoAtPathToSavedPhotosAlbum(kept, nil, nil, NULL);
+        } else {
+            UIImage *im = [UIImage imageWithContentsOfFile:kept];
+            if (im) UIImageWriteToSavedPhotosAlbum(im, nil, nil, NULL);
+        }
+    }
     AZAToast(self.view, !kept ? [AZATheme t:@"No se encontró la foto o el video" en:@"Couldn't find the photo or video"]
-                      : vid ? [AZATheme t:@"Video en Estados guardados ✓" en:@"Video in Saved status ✓"]
-                            : [AZATheme t:@"Foto en Estados guardados ✓" en:@"Photo in Saved status ✓"]);
+                      : vid ? [AZATheme t:@"Video guardado en Fotos ✓" en:@"Video saved to Photos ✓"]
+                            : [AZATheme t:@"Foto guardada en Fotos ✓" en:@"Photo saved to Photos ✓"]);
 }
 
 // --- Guardar estados vencidos: auto-guarda el estado al verlo ---
