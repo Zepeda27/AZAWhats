@@ -159,16 +159,40 @@ typedef NS_ENUM(NSInteger, AZARowType) {
 - (BOOL)isRoot { return self.categoryIndex == NSNotFound; }
 
 // Tarjetas de la pantalla principal: cada una agrupa categorías (por su índice)
+// Distribución en tarjetas de la pantalla principal (índices de self.sections).
+// IMPORTANTE: al agregar o reordenar secciones hay que actualizar estos índices.
+// Aun así, -rootCards de abajo corrige índices fuera de rango y agrega al final
+// cualquier sección que falte, para que nunca se oculte ninguna por descuido.
 + (NSArray<NSArray<NSNumber *> *> *)cards {
     return @[
-        @[@0, @4],               // Privacidad, Seguridad
-        @[@1, @2, @3, @7, @6],   // Estados, Mensajes, Multimedia, Contactos, Ubicación
-        @[@5, @8, @9, @10],      // Apariencia, Respaldo, Almacenamiento, Avanzado
-        @[@11],                  // AZA
+        @[@0, @4],                // Privacidad, Seguridad
+        @[@1, @2, @3, @9, @8],    // Estados, Mensajes, Multimedia, Contactos, Ubicación
+        @[@5, @6, @7],            // Notificaciones, Recordatorios, Apariencia
+        @[@10, @11, @12],         // Respaldo, Almacenamiento, Avanzado
+        @[@13],                   // AZA
     ];
 }
+// Versión saneada: quita índices inválidos/repetidos y agrega las secciones que
+// falten (ninguna sección puede quedar inalcanzable).
+- (NSArray<NSArray<NSNumber *> *> *)rootCards {
+    NSInteger n = self.sections.count;
+    NSMutableArray<NSArray<NSNumber *> *> *out = [NSMutableArray array];
+    NSMutableSet<NSNumber *> *seen = [NSMutableSet set];
+    for (NSArray<NSNumber *> *card in [AZASettingsController cards]) {
+        NSMutableArray<NSNumber *> *keep = [NSMutableArray array];
+        for (NSNumber *idx in card) {
+            NSInteger i = idx.integerValue;
+            if (i >= 0 && i < n && ![seen containsObject:@(i)]) { [keep addObject:@(i)]; [seen addObject:@(i)]; }
+        }
+        if (keep.count) [out addObject:keep];
+    }
+    NSMutableArray<NSNumber *> *missing = [NSMutableArray array];
+    for (NSInteger i = 0; i < n; i++) if (![seen containsObject:@(i)]) [missing addObject:@(i)];
+    if (missing.count) [out addObject:missing];
+    return out;
+}
 - (NSInteger)categoryAt:(NSIndexPath *)ip {
-    return [AZASettingsController cards][ip.section][ip.row].integerValue;
+    return [self rootCards][ip.section][ip.row].integerValue;
 }
 
 // Opción que corresponde a una celda (solo dentro de una categoría)
@@ -390,10 +414,7 @@ static NSString *AZAIconFor(NSString *key) {
             B(L(@"Centro de avisos AZA", @"AZA news center"), @"aza_news"),
         ]),
         S(@"AZA", @"info.circle", @[
-            B(L(@"Página web", @"Website"), @"openWeb"),
-            B(L(@"Soporte (@Zfull27)", @"Support (@Zfull27)"), @"openSupport"),
-            B(L(@"Comprar certificado (@Zfull27)", @"Buy certificate (@Zfull27)"), @"openCert"),
-            B(@"GitHub", @"openGithub"),
+            B(L(@"Desarrollado por AZA", @"Developed by AZA"), @"openWeb"),
             B(L(@"Registro / Informe", @"Diagnostics log"), @"aza_log"),
         ]),
     ];
@@ -452,10 +473,10 @@ static NSDate *gDeclinedAt = nil;
 #pragma mark - Table
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t {
-    return [self isRoot] ? [AZASettingsController cards].count : 1;
+    return [self isRoot] ? [self rootCards].count : 1;
 }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s {
-    return [self isRoot] ? [AZASettingsController cards][s].count : self.sections[self.categoryIndex].rows.count;
+    return [self isRoot] ? [self rootCards][s].count : self.sections[self.categoryIndex].rows.count;
 }
 
 // Espacio entre tarjetas igual al de WhatsApp (35 pt), sin títulos
