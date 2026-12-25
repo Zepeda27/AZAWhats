@@ -234,41 +234,10 @@ static void RememberChat(NSString *jid, NSString *name) {
     while (gChatOrder.count > 300) { NSString *last = gChatOrder.lastObject; [gChatOrder removeLastObject]; [gChatName removeObjectForKey:last]; }
 }
 
-// --- Gancho del proveedor de miniaturas de WhatsApp ---
-// WDSProfilePhotoView es opaco (no se le mete la imagen). El punto correcto es la miniatura.
-//  - Contacto falso: devuelve iniciales del nombre falso (lo arregla en toda la app).
-//  - Sin foto (toggle initials_nopic): devuelve iniciales del nombre real en vez del gris.
-static NSString *NameFromIDP(id idp, NSString *jid) {
-    for (NSString *name in @[@"compositeName", @"displayName", @"fullName", @"chatTitle"]) {
-        SEL s = NSSelectorFromString(name);
-        if ([idp respondsToSelector:s]) {
-            @try { id v = ((id (*)(id, SEL))objc_msgSend)(idp, s); if ([v isKindOfClass:NSString.class] && [(NSString *)v length]) return v; }
-            @catch (__unused NSException *e) {}
-        }
-    }
-    return jid ? gChatName[jid] : nil;
-}
-static UIImage *(*gThumbOrig)(id, SEL, id, id, long long, BOOL);
-static UIImage *gThumbHook(id self, SEL _cmd, id idp, id chatJID, long long sat, BOOL dark) {
-    @try {
-        NSString *jid = JIDStr(chatJID);
-        NSString *fake = FakeFor(jid);
-        if (fake.length) { UIImage *im = InitialsImage(fake, CGSizeMake(100, 100)); if (im) return im; }
-        if ([FD() boolForKey:@"initials_nopic"]) {
-            BOOL hasReal = NO;
-            SEL h = @selector(hasCachedNonPlaceholderProfilePictureForIdentifierProviding:chatJID:saturationLevel:useDarkModePlaceholderColors:);
-            if ([self respondsToSelector:h]) {
-                BOOL (*fn)(id, SEL, id, id, long long, BOOL) = (BOOL (*)(id, SEL, id, id, long long, BOOL))objc_msgSend;
-                hasReal = fn(self, h, idp, chatJID, sat, dark);
-            }
-            if (!hasReal) {
-                NSString *name = NameFromIDP(idp, jid);
-                if (name.length) { UIImage *im = InitialsImage(name, CGSizeMake(100, 100)); if (im) return im; }
-            }
-        }
-    } @catch (__unused NSException *e) {}
-    return gThumbOrig(self, _cmd, idp, chatJID, sat, dark);
-}
+// NOTA: cachedProfilePictureThumbnailForIdentifierProviding: NO devuelve un UIImage, sino un
+// objeto envoltorio que WhatsApp consulta con -isLoaded. Devolver un UIImage ahi cierra la app
+// (-[UIImage isLoaded]). Por eso NO enganchamos ahi. La foto de iniciales del contacto falso /
+// sin-foto quedara para una via segura; el NOMBRE falso se aplica por los ganchos de texto.
 
 static void (*cell_layout)(id, SEL);
 static void t_cell_layout(id self, SEL _cmd) {
@@ -306,11 +275,7 @@ __attribute__((constructor)) static void AZAFakeLoad(void) {
     Class cell = objc_getClass("WAChatSessionCell");
     Method m = cell ? class_getInstanceMethod(cell, @selector(layoutSubviews)) : NULL;
     if (m) { cell_layout = (void (*)(id, SEL))method_getImplementation(m); method_setImplementation(m, (IMP)t_cell_layout); }
-    // Gancho de miniaturas (foto del contacto falso + iniciales de los sin foto).
-    Class pm = objc_getClass("WAProfilePictureManager");
-    SEL ts = @selector(cachedProfilePictureThumbnailForIdentifierProviding:chatJID:saturationLevel:useDarkModePlaceholderColors:);
-    Method tm = pm ? class_getInstanceMethod(pm, ts) : NULL;
-    if (tm) { gThumbOrig = (UIImage *(*)(id, SEL, id, id, long long, BOOL))method_getImplementation(tm); method_setImplementation(tm, (IMP)gThumbHook); }
+    // (Sin gancho de miniaturas: devolver UIImage ahi cerraba la app. Ver nota arriba.)
     AZALog(@"🎭 contacto falso: listo (%lu alias)", (unsigned long)FMap().count);
 }
 
