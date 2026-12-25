@@ -262,7 +262,7 @@ static NSString *AZAIconFor(NSString *key) {
             @"themes": @"paintpalette", @"theme_per_chat": @"paintbrush", @"theme_all": @"rectangle.3.group", @"theme_veil": @"circle.lefthalf.filled", @"send_fx": @"sparkles", @"bubble_custom": @"bubble.right.fill", @"bubble_edit": @"paintpalette",
             @"sounds": @"speaker.wave.2", @"app_icon": @"app.badge",
             @"nav_bar": @"squares.below.rectangle", @"toggleLanguage": @"character.bubble",
-            @"block_ads": @"nosign", @"square_avatars": @"person.crop.square", @"aw_tab": @"dock.rectangle", @"hide_metaai": @"wand.and.stars", @"notif_tone": @"bell.badge", @"keep_awake": @"bolt.circle", @"focus_mode": @"moon.circle", @"reminders": @"bell.and.waveform",
+            @"block_ads": @"nosign", @"square_avatars": @"person.crop.square", @"initials_nopic": @"a.circle", @"aw_tab": @"dock.rectangle", @"hide_metaai": @"wand.and.stars", @"notif_tone": @"bell.badge", @"keep_awake": @"bolt.circle", @"focus_mode": @"moon.circle", @"reminders": @"bell.and.waveform",
             // Ubicación
             @"fake_location": @"mappin.and.ellipse", @"fake_route": @"location.north.line", @"fake_place": @"map", @"route_edit": @"arrow.triangle.turn.up.right.diamond",
             @"saved_locations": @"bookmark", @"location_history": @"clock.arrow.circlepath",
@@ -369,6 +369,7 @@ static NSString *AZAIconFor(NSString *key) {
         ]),
         S(L(@"Apariencia", @"Appearance"), @"paintpalette", @[
             T(L(@"Avatares cuadrados", @"Square avatars"), L(@"En Chats, Llamadas y tu perfil", @"In Chats, Calls and your profile"), @"square_avatars", YES),
+            T(L(@"Iniciales en contactos sin foto", @"Initials for contacts without photo"), L(@"Pinta un avatar con iniciales y color", @"Colored initials avatar"), @"initials_nopic", YES),
             T(L(@"AW en la barra de abajo", @"AW in the bottom bar"), L(@"Abre este menú y quita el botón flotante", @"Opens this menu and removes the floating button"), @"aw_tab", NO),
             T(L(@"Ocultar Meta AI", @"Hide Meta AI"), L(@"Quita el botón flotante de Meta AI de los chats", @"Removes the Meta AI floating button from chats"), @"hide_metaai", NO),
             B(L(@"Personalizar barra inferior", @"Customize bottom bar"), @"nav_bar"),
