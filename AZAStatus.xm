@@ -240,7 +240,7 @@ static UIButton *AZAStatusBtn(NSString *sym, id target, SEL sel) {
     [self.view addSubview:col];
     [NSLayoutConstraint activateConstraints:@[
         [col.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12],
-        [col.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:60],
+        [col.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-72],
     ]];
 }
 
