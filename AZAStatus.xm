@@ -203,18 +203,18 @@ static void AZAWatching(void) { if (!gClosing) AZAStep("viendo un estado"); }
 // Botón circular bonito para el visor de estados.
 static UIButton *AZAStatusBtn(NSString *sym, id target, SEL sel) {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:21 weight:UIImageSymbolWeightSemibold];
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightSemibold];
     [b setImage:[UIImage systemImageNamed:sym withConfiguration:cfg] forState:UIControlStateNormal];
     b.tintColor = UIColor.whiteColor;
     b.backgroundColor = [UIColor colorWithWhite:0 alpha:0.42];
-    b.layer.cornerRadius = 25;
+    b.layer.cornerRadius = 19;
     b.layer.borderWidth = 0.5;
     b.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.25].CGColor;
     b.layer.shadowColor = UIColor.blackColor.CGColor;
-    b.layer.shadowOpacity = 0.25; b.layer.shadowRadius = 4; b.layer.shadowOffset = CGSizeMake(0, 1);
+    b.layer.shadowOpacity = 0.25; b.layer.shadowRadius = 3; b.layer.shadowOffset = CGSizeMake(0, 1);
     b.translatesAutoresizingMaskIntoConstraints = NO;
-    [b.widthAnchor constraintEqualToConstant:50].active = YES;
-    [b.heightAnchor constraintEqualToConstant:50].active = YES;
+    [b.widthAnchor constraintEqualToConstant:38].active = YES;
+    [b.heightAnchor constraintEqualToConstant:38].active = YES;
     [b addTarget:target action:sel forControlEvents:UIControlEventTouchUpInside];
     return b;
 }
@@ -235,12 +235,12 @@ static UIButton *AZAStatusBtn(NSString *sym, id target, SEL sel) {
     UIStackView *col = [[UIStackView alloc] initWithArrangedSubviews:@[dl, eye]];
     col.tag = kAZASaveBtnTag;
     col.axis = UILayoutConstraintAxisVertical;
-    col.spacing = 14;
+    col.spacing = 12;
     col.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:col];
     [NSLayoutConstraint activateConstraints:@[
-        [col.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-14],
-        [col.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-120],
+        [col.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12],
+        [col.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:60],
     ]];
 }
 
