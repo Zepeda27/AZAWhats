@@ -41,6 +41,7 @@ static NSData *SilentWAV(void) {
 + (instancetype)shared;
 - (void)start;
 - (void)stop;
+- (void)resumeIfNeeded;       // reanuda al abrir si quedó activo
 - (NSInteger)remainingSecs;   // -1 = siempre, 0 = apagado
 @end
 
@@ -68,14 +69,14 @@ static NSData *SilentWAV(void) {
 - (void)rearm {
     [self.offTimer invalidate]; self.offTimer = nil; self.endAt = 0;
     NSInteger mins = [D() integerForKey:kAZAAwakeMin];
-    if (mins <= 0) return;   // siempre
+    if (mins <= 0) { [D() removeObjectForKey:@"aza_awake_end"]; return; }   // siempre
     self.endAt = NSDate.date.timeIntervalSince1970 + mins * 60;
+    [D() setDouble:self.endAt forKey:@"aza_awake_end"];   // persistir para reanudar al reabrir
     __weak AZAKeepAwake *ws = self;
     self.offTimer = [NSTimer scheduledTimerWithTimeInterval:mins * 60 repeats:NO block:^(NSTimer *t) { [ws stop]; }];
 }
-- (void)start {
-    [D() setBool:YES forKey:kAZAAwakeOn];
-    if (self.running) { [self rearm]; return; }
+// Enciende el audio sin tocar el temporizador (uso interno).
+- (void)startAudio {
     NSError *e = nil;
     AVAudioSession *s = [AVAudioSession sharedInstance];
     [s setCategory:AVAudioSessionCategoryPlayback withOptions:AVAudioSessionCategoryOptionMixWithOthers error:&e];
@@ -83,13 +84,35 @@ static NSData *SilentWAV(void) {
     if (!self.player) {
         self.player = [[AVAudioPlayer alloc] initWithData:SilentWAV() error:&e];
         self.player.numberOfLoops = -1;
-        self.player.volume = 1.0;   // muestras en cero = inaudible
+        self.player.volume = 1.0;
         [self.player prepareToPlay];
     }
-    BOOL ok = [self.player play];
+    [self.player play];
     self.running = YES;
+}
+// Al abrir la app: si quedó activo, reanuda respetando el tiempo que faltaba.
+- (void)resumeIfNeeded {
+    if (self.running || ![D() boolForKey:kAZAAwakeOn]) return;
+    NSTimeInterval remaining = -1;   // -1 = siempre
+    if ([D() integerForKey:kAZAAwakeMin] > 0) {
+        double end = [D() doubleForKey:@"aza_awake_end"];
+        remaining = end - NSDate.date.timeIntervalSince1970;
+        if (end <= 0 || remaining <= 0) { [self stop]; return; }   // ya venció
+    }
+    [self startAudio];
+    [self.offTimer invalidate]; self.offTimer = nil; self.endAt = 0;
+    if (remaining > 0) {
+        self.endAt = NSDate.date.timeIntervalSince1970 + remaining;
+        __weak AZAKeepAwake *ws = self;
+        self.offTimer = [NSTimer scheduledTimerWithTimeInterval:remaining repeats:NO block:^(NSTimer *t) { [ws stop]; }];
+    }
+    AZALog(@"⏱️ mantener activo: reanudado al abrir (restante=%.0f)", remaining);
+}
+- (void)start {
+    [D() setBool:YES forKey:kAZAAwakeOn];
+    if (!self.running) [self startAudio];
     [self rearm];
-    AZALog(@"⏱️ mantener activo: ON ok=%d err=%@", ok, e ? e.localizedDescription : @"-");
+    AZALog(@"⏱️ mantener activo: ON");
 }
 - (void)stop {
     self.running = NO;
@@ -107,11 +130,13 @@ static NSData *SilentWAV(void) {
 }
 @end
 
-// Al arrancar: nunca queda encendido solo (evita batería sorpresa).
+// Al arrancar: reanuda como lo dejó el usuario (si quedó activo), respetando el tiempo.
 __attribute__((constructor)) static void AZAKeepAwakeLoad(void) {
     if ([NSBundle.mainBundle.bundlePath hasSuffix:@".appex"]) return;
     [D() registerDefaults:@{ kAZAAwakeMin: @15 }];
-    [D() setBool:NO forKey:kAZAAwakeOn];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [[AZAKeepAwake shared] resumeIfNeeded];
+    });
 }
 
 #pragma mark - Pantalla
