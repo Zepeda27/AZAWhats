@@ -128,13 +128,15 @@ static UIViewController *TopVC(void) {
     return vc;
 }
 
-@interface AZAFakeLP : NSObject
+@interface AZAFakeLP : NSObject <UIGestureRecognizerDelegate>
 + (instancetype)shared;
 - (void)onLP:(UILongPressGestureRecognizer *)g;
 @end
 
 @implementation AZAFakeLP
 + (instancetype)shared { static AZAFakeLP *s; static dispatch_once_t o; dispatch_once(&o, ^{ s = [AZAFakeLP new]; }); return s; }
+// Permite que mi gesto conviva con el long-press propio de WhatsApp en la celda.
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other { return YES; }
 - (id)cellFrom:(UIView *)v {
     Class cc = objc_getClass("WAChatSessionCell");
     id x = v;
@@ -214,7 +216,8 @@ static void AttachLP(UIView *pic) {
     objc_setAssociatedObject(pic, &kLP, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     pic.userInteractionEnabled = YES;
     UILongPressGestureRecognizer *g = [[UILongPressGestureRecognizer alloc] initWithTarget:[AZAFakeLP shared] action:@selector(onLP:)];
-    g.minimumPressDuration = 0.45;
+    g.minimumPressDuration = 0.4;
+    g.delegate = [AZAFakeLP shared];
     [pic addGestureRecognizer:g];
 }
 
