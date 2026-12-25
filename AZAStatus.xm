@@ -188,7 +188,9 @@ static UIImage *AZAForegroundImage(UIView *root) {
 @interface WAStatusViewerViewController : UIViewController
 - (NSString *)azaKeepShown:(BOOL)automatic;
 - (void)azaSaveCurrentStatus;
+- (void)azaMarkSeen;
 - (void)azaAutoKeep;
+- (void)markCurrentStatusAsViewed;
 @end
 
 @interface WAViewOnceMessageViewController : UIViewController
@@ -197,6 +199,25 @@ static UIImage *AZAForegroundImage(UIView *root) {
 // Para el registro: en qué momento estaba si WhatsApp se cierra
 static BOOL gClosing;
 static void AZAWatching(void) { if (!gClosing) AZAStep("viendo un estado"); }
+
+// Botón circular bonito para el visor de estados.
+static UIButton *AZAStatusBtn(NSString *sym, id target, SEL sel) {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:21 weight:UIImageSymbolWeightSemibold];
+    [b setImage:[UIImage systemImageNamed:sym withConfiguration:cfg] forState:UIControlStateNormal];
+    b.tintColor = UIColor.whiteColor;
+    b.backgroundColor = [UIColor colorWithWhite:0 alpha:0.42];
+    b.layer.cornerRadius = 25;
+    b.layer.borderWidth = 0.5;
+    b.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.25].CGColor;
+    b.layer.shadowColor = UIColor.blackColor.CGColor;
+    b.layer.shadowOpacity = 0.25; b.layer.shadowRadius = 4; b.layer.shadowOffset = CGSizeMake(0, 1);
+    b.translatesAutoresizingMaskIntoConstraints = NO;
+    [b.widthAnchor constraintEqualToConstant:50].active = YES;
+    [b.heightAnchor constraintEqualToConstant:50].active = YES;
+    [b addTarget:target action:sel forControlEvents:UIControlEventTouchUpInside];
+    return b;
+}
 
 %hook WAStatusViewerViewController
 
@@ -209,18 +230,18 @@ static void AZAWatching(void) { if (!gClosing) AZAStep("viendo un estado"); }
     if (!AZAOn(@"status_download")) return;
     if ([self.view viewWithTag:kAZASaveBtnTag]) return;
 
-    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-    b.tag = kAZASaveBtnTag;
-    [b setImage:[UIImage systemImageNamed:@"arrow.down.circle.fill"] forState:UIControlStateNormal];
-    b.tintColor = [UIColor whiteColor];
-    b.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.35];
-    b.layer.cornerRadius = 22;
-    b.frame = CGRectMake(self.view.bounds.size.width - 64,
-                         self.view.safeAreaInsets.top + 70, 44, 44);
-    b.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleBottomMargin;
-    [b addTarget:self action:@selector(azaSaveCurrentStatus)
-        forControlEvents:UIControlEventTouchUpInside];
-    [self.view addSubview:b];
+    UIButton *dl  = AZAStatusBtn(@"arrow.down.to.line", self, @selector(azaSaveCurrentStatus));
+    UIButton *eye = AZAStatusBtn(@"eye.fill", self, @selector(azaMarkSeen));
+    UIStackView *col = [[UIStackView alloc] initWithArrangedSubviews:@[dl, eye]];
+    col.tag = kAZASaveBtnTag;
+    col.axis = UILayoutConstraintAxisVertical;
+    col.spacing = 14;
+    col.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:col];
+    [NSLayoutConstraint activateConstraints:@[
+        [col.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-14],
+        [col.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-120],
+    ]];
 }
 
 // El archivo o la imagen del estado que se está viendo -> carpeta "Estados guardados".
@@ -263,6 +284,15 @@ static void AZAWatching(void) { if (!gClosing) AZAStep("viendo un estado"); }
     AZAToast(self.view, !kept ? [AZATheme t:@"No se encontró la foto o el video" en:@"Couldn't find the photo or video"]
                       : vid ? [AZATheme t:@"Video guardado en Fotos ✓" en:@"Video saved to Photos ✓"]
                             : [AZATheme t:@"Foto guardada en Fotos ✓" en:@"Photo saved to Photos ✓"]);
+}
+
+// Botón "visto": manda el recibo de visto del estado actual (por si quieres que lo vea).
+%new
+- (void)azaMarkSeen {
+    @try {
+        if ([self respondsToSelector:@selector(markCurrentStatusAsViewed)]) [self markCurrentStatusAsViewed];
+    } @catch (__unused NSException *e) {}
+    AZAToast(self.view, [AZATheme t:@"Marcado como visto ✓" en:@"Marked as seen ✓"]);
 }
 
 // --- Guardar estados vencidos: auto-guarda el estado al verlo ---
