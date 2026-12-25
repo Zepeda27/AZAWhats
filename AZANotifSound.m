@@ -166,12 +166,26 @@ static BOOL ImportTone(NSURL *url, NSString **err) {
     int16_t *s = (int16_t *)malloc(fr * sizeof(int16_t));
     if (!s) { if (err) *err = T(@"Sin memoria.", @"Out of memory."); return NO; }
     float *const *ch = buf.floatChannelData;
+    // Pase 1: buscar el pico (mezclado a mono) para normalizar el volumen.
+    double peak = 0;
     for (uint32_t i = 0; i < fr; i++) {
         double acc = 0;
         for (uint16_t c = 0; c < chIn; c++) acc += ch[c][i];
         acc /= MAX(1, chIn);
+        double a = acc < 0 ? -acc : acc;
+        if (a > peak) peak = a;
+    }
+    // Normalizar al 97% de la escala. Si venía muy bajito, sube hasta 20x; si venía fuerte, baja para no saturar.
+    double gain = (peak > 1e-4) ? (0.97 / peak) : 1.0;
+    if (gain > 20.0) gain = 20.0;
+    // Pase 2: escribir con la ganancia aplicada.
+    for (uint32_t i = 0; i < fr; i++) {
+        double acc = 0;
+        for (uint16_t c = 0; c < chIn; c++) acc += ch[c][i];
+        acc /= MAX(1, chIn);
+        acc *= gain;
         if (acc > 1) acc = 1; else if (acc < -1) acc = -1;
-        s[i] = (int16_t)(acc * 32000.0);
+        s[i] = (int16_t)(acc * 32767.0);
     }
     BOOL ok = WriteWav(TonePath(), s, fr, rate, 1);
     free(s);
