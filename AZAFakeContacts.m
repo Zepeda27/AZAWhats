@@ -283,6 +283,33 @@ static UIImage *t_ph_full(id s, SEL c) { return AZAPlaceholder(s, ph_full(s, c))
 static UIImage *(*ph_thumb)(id, SEL);
 static UIImage *t_ph_thumb(id s, SEL c) { return AZAPlaceholder(s, ph_thumb(s, c)); }
 
+// --- Marcar la silueta de WhatsApp cuando se genera ---
+// La lista de chats NO lee -placeholderImage; muestra la imagen que produce
+// WAContactPlaceholderImageLoader (la silueta tintada). No trae el nombre, así que
+// solo la MARCAMOS; en la celda (que sí tiene el chat) detectamos la marca y pintamos iniciales.
+static char kAZAPlaceholderMark;
+static UIImage *AZAMark(UIImage *img) {
+    if ([img isKindOfClass:UIImage.class])
+        objc_setAssociatedObject(img, &kAZAPlaceholderMark, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return img;
+}
+// Enganche de método de CLASE (+): el método vive en la metaclase.
+static void HookCls(const char *cls, const char *sel, const char *types, IMP to, void **old) {
+    Class c = objc_getClass(cls); if (!c) return;
+    Class meta = object_getClass(c);
+    SEL s = sel_registerName(sel);
+    Method m = class_getInstanceMethod(meta, s);
+    if (!m || strcmp(method_getTypeEncoding(m) ?: "", types)) return;
+    *old = (void *)method_getImplementation(m);
+    method_setImplementation(m, to);
+}
+static UIImage *(*pl_personal)(Class, SEL, id, long);       // ...WithColor:userInterfaceStyle:
+static UIImage *t_pl_personal(Class s, SEL c, id col, long st) { return AZAMark(pl_personal(s, c, col, st)); }
+static UIImage *(*pl_personalV2)(Class, SEL, id, id);       // V2...WithFillColor:backgroundColor:
+static UIImage *t_pl_personalV2(Class s, SEL c, id a, id b) { return AZAMark(pl_personalV2(s, c, a, b)); }
+static UIImage *(*pl_groupV2)(Class, SEL, id, id);
+static UIImage *t_pl_groupV2(Class s, SEL c, id a, id b) { return AZAMark(pl_groupV2(s, c, a, b)); }
+
 static void (*cell_layout)(id, SEL);
 static void t_cell_layout(id self, SEL _cmd) {
     cell_layout(self, _cmd);
@@ -302,6 +329,13 @@ static void t_cell_layout(id self, SEL _cmd) {
             if ([pic isKindOfClass:UIImageView.class]) {
                 UIImage *ini = InitialsImage(fake, pic.bounds.size);
                 if (pic.image != ini) pic.image = ini;
+            }
+        } else if ([FD() boolForKey:@"initials_nopic"] && [pic isKindOfClass:UIImageView.class] && realName.length) {
+            // Contacto real SIN foto: WhatsApp dejó su silueta (marcada) → pintamos iniciales.
+            UIImage *cur = pic.image;
+            if (cur && objc_getAssociatedObject(cur, &kAZAPlaceholderMark)) {
+                UIImage *ini = InitialsImage(realName, pic.bounds.size);
+                if (ini && pic.image != ini) pic.image = ini;
             }
         }
     } @catch (__unused NSException *e) {}
@@ -325,6 +359,10 @@ __attribute__((constructor)) static void AZAFakeLoad(void) {
     HookStr("WAProfilePictureOrPlaceholderItem",  "placeholderImage", (IMP)t_ph_orph,  (void **)&ph_orph);
     HookStr("WAProfilePictureFullSizedCacheItem", "placeholderImage", (IMP)t_ph_full,  (void **)&ph_full);
     HookStr("WAProfilePictureThumbnailCacheItem", "placeholderImage", (IMP)t_ph_thumb, (void **)&ph_thumb);
+    // Marcar la silueta tintada que genera WhatsApp (la lista la usa en vez de -placeholderImage).
+    HookCls("WAContactPlaceholderImageLoader", "personalPicturePlaceholderThumbnailSizedWithColor:userInterfaceStyle:", "@32@0:8@16q24", (IMP)t_pl_personal,   (void **)&pl_personal);
+    HookCls("WAContactPlaceholderImageLoader", "personalPicturePlaceholderV2ThumbnailSizedWithFillColor:backgroundColor:", "@32@0:8@16@24", (IMP)t_pl_personalV2, (void **)&pl_personalV2);
+    HookCls("WAContactPlaceholderImageLoader", "groupPicturePlaceholderV2ThumbnailSizedWithFillColor:backgroundColor:",    "@32@0:8@16@24", (IMP)t_pl_groupV2,    (void **)&pl_groupV2);
     AZALog(@"🎭 contacto falso: listo (%lu alias)", (unsigned long)FMap().count);
 }
 
