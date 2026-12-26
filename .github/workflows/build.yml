@@ -84,11 +84,10 @@ jobs:
           # Marcador de build DENTRO del .app: el bot lo lee (azabuild.txt) para
           # saber qué versión sirve, y la app compara con su AZA_BUILD para avisar.
           printf '%s' "${RUN}" > "$APP/azabuild.txt"
-          # Subir el CFBundleVersion por build EN TODOS los bundles (app + extensiones).
-          # iOS compara esta versión para reemplazar el binario; si el app y sus
-          # extensiones no coinciden, cancela la instalación. El script pone la misma
-          # versión ({original}.{run}) en el app y en cada .appex/.app anidado.
-          python3 "$GITHUB_WORKSPACE/ci/bump_version.py" "$APP" "${RUN}"
+          # NO tocamos el CFBundleVersion. iOS reinstala por OTA el IPA con la MISMA
+          # versión encima (reemplaza el binario y conserva los chats); subirlo hacía
+          # que iOS rechazara la instalación. La app detecta la versión nueva por
+          # azabuild.txt, no por el CFBundleVersion.
           # Reemplazar el ElleKit de cyan por el de AZASing (el que SÍ funciona).
           for FW in "$APP"/Frameworks/CydiaSubstrate.framework "$APP"/Frameworks/*ellekit* "$APP"/Frameworks/*Substrate*; do
             [ -e "$FW" ] || continue

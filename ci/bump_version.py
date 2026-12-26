@@ -21,7 +21,13 @@ run = sys.argv[2]
 with open(app / "Info.plist", "rb") as f:
     d0 = plistlib.load(f)
 base = d0.get("CFBundleVersion") or d0.get("CFBundleShortVersionString") or "1"
-newver = f"{base}.{run}"
+# iOS no siempre reconoce "1141576722.177" como más nuevo que "1141576722" (no toma
+# en cuenta el componente pegado al final). Si la versión base es un entero puro, le
+# SUMAMOS el run para subir el número en sí; si no, caemos a agregar ".run".
+if base.isdigit():
+    newver = str(int(base) + int(run))
+else:
+    newver = f"{base}.{run}"
 
 count = 0
 for info in app.rglob("Info.plist"):
