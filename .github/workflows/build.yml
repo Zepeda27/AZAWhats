@@ -84,6 +84,11 @@ jobs:
           # Marcador de build DENTRO del .app: el bot lo lee (azabuild.txt) para
           # saber qué versión sirve, y la app compara con su AZA_BUILD para avisar.
           printf '%s' "${RUN}" > "$APP/azabuild.txt"
+          # Subir el CFBundleVersion por build. iOS compara ESTA versión interna del
+          # IPA para decidir si reemplaza el binario; como todos los builds traen la
+          # misma de WhatsApp, sin esto iOS hace la animación de instalar pero deja la
+          # versión vieja. Le pegamos el run_number para que cada OTA sea más nueva.
+          python3 -c "import plistlib,sys; p=sys.argv[1]; d=plistlib.load(open(p,'rb')); b=d.get('CFBundleVersion') or d.get('CFBundleShortVersionString') or '1'; d['CFBundleVersion']=b+'.'+sys.argv[2]; plistlib.dump(d, open(p,'wb'), fmt=plistlib.FMT_BINARY); print('CFBundleVersion ->', d['CFBundleVersion'])" "$APP/Info.plist" "${RUN}"
           # Reemplazar el ElleKit de cyan por el de AZASing (el que SÍ funciona).
           for FW in "$APP"/Frameworks/CydiaSubstrate.framework "$APP"/Frameworks/*ellekit* "$APP"/Frameworks/*Substrate*; do
             [ -e "$FW" ] || continue
@@ -131,7 +136,7 @@ jobs:
           mkdir -p x && (cd x && unzip -qo ../dist/AZAWhats.ipa)
           PLIST="$(find x/Payload/*.app -maxdepth 1 -name Info.plist | head -1)"
           BID="$(python3 -c "import plistlib,sys;print(plistlib.load(open('$PLIST','rb'))['CFBundleIdentifier'])")"
-          VER="$(python3 -c "import plistlib,sys;print(plistlib.load(open('$PLIST','rb')).get('CFBundleShortVersionString','1.0'))")"
+          VER="$(python3 -c "import plistlib;d=plistlib.load(open('$PLIST','rb'));print(d.get('CFBundleVersion') or d.get('CFBundleShortVersionString','1.0'))")"
           IPA_URL="https://github.com/${{ github.repository }}/releases/download/b${RUN}/AZAWhats.ipa"
           cat > dist/manifest.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
