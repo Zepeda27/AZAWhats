@@ -235,9 +235,53 @@ static void RememberChat(NSString *jid, NSString *name) {
 }
 
 // NOTA: cachedProfilePictureThumbnailForIdentifierProviding: NO devuelve un UIImage, sino un
-// objeto envoltorio que WhatsApp consulta con -isLoaded. Devolver un UIImage ahi cierra la app
-// (-[UIImage isLoaded]). Por eso NO enganchamos ahi. La foto de iniciales del contacto falso /
-// sin-foto quedara para una via segura; el NOMBRE falso se aplica por los ganchos de texto.
+// envoltorio (WAProfilePictureCacheItem) que WhatsApp consulta con -isLoaded; devolver un UIImage
+// ahi cierra la app. La via SEGURA es enganchar -placeholderImage de ese envoltorio (y sus
+// hermanos): ese metodo SI devuelve un UIImage. Ahi ponemos las iniciales de color cuando el
+// contacto no tiene foto (WhatsApp muestra el placeholder justo cuando no hay foto que cargar).
+
+// Nombre para las iniciales: falso si lo hay; si no, el del cache de chats; si no, del identificador.
+static NSString *AZANameForPic(id item, NSString *jid) {
+    NSString *f = FakeFor(jid); if (f.length) return f;
+    if (jid.length && gChatName) { NSString *n = gChatName[jid]; if (n.length) return n; }
+    @try {
+        id ident = [item respondsToSelector:@selector(identifier)] ? [item valueForKey:@"identifier"] : nil;
+        if (ident) {
+            for (NSString *s in @[@"compositeName", @"fullName", @"loadedFullName", @"displayName", @"shortName", @"name", @"chatTitle"]) {
+                if ([ident respondsToSelector:NSSelectorFromString(s)]) {
+                    id v = [ident valueForKey:s];
+                    if ([v isKindOfClass:NSString.class] && [(NSString *)v length]) return v;
+                }
+            }
+        }
+    } @catch (__unused NSException *e) {}
+    return nil;
+}
+
+// Cuerpo comun: si el toggle esta activo y hay nombre, devuelve las iniciales de color del tamano
+// que tendria el placeholder original; si no, deja el placeholder tal cual.
+static UIImage *AZAPlaceholder(id self, UIImage *orig) {
+    @try {
+        if (![FD() boolForKey:@"initials_nopic"]) return orig;
+        id jidObj = [self respondsToSelector:@selector(chatJID)] ? [self valueForKey:@"chatJID"] : nil;
+        NSString *jid = JIDStr(jidObj);
+        NSString *name = AZANameForPic(self, jid);
+        if (name.length) {
+            CGSize sz = (orig && orig.size.width > 1) ? orig.size : CGSizeMake(100, 100);
+            UIImage *ini = InitialsImage(name, sz);
+            if (ini) return ini;
+        }
+    } @catch (__unused NSException *e) {}
+    return orig;
+}
+static UIImage *(*ph_cache)(id, SEL);
+static UIImage *t_ph_cache(id s, SEL c) { return AZAPlaceholder(s, ph_cache(s, c)); }
+static UIImage *(*ph_orph)(id, SEL);
+static UIImage *t_ph_orph(id s, SEL c) { return AZAPlaceholder(s, ph_orph(s, c)); }
+static UIImage *(*ph_full)(id, SEL);
+static UIImage *t_ph_full(id s, SEL c) { return AZAPlaceholder(s, ph_full(s, c)); }
+static UIImage *(*ph_thumb)(id, SEL);
+static UIImage *t_ph_thumb(id s, SEL c) { return AZAPlaceholder(s, ph_thumb(s, c)); }
 
 static void (*cell_layout)(id, SEL);
 static void t_cell_layout(id self, SEL _cmd) {
@@ -275,7 +319,12 @@ __attribute__((constructor)) static void AZAFakeLoad(void) {
     Class cell = objc_getClass("WAChatSessionCell");
     Method m = cell ? class_getInstanceMethod(cell, @selector(layoutSubviews)) : NULL;
     if (m) { cell_layout = (void (*)(id, SEL))method_getImplementation(m); method_setImplementation(m, (IMP)t_cell_layout); }
-    // (Sin gancho de miniaturas: devolver UIImage ahi cerraba la app. Ver nota arriba.)
+    // Iniciales de color para contactos sin foto: enganchamos -placeholderImage (devuelve UIImage,
+    // via segura). Cubrimos las 4 clases de la familia para que salga en lista, chat y perfil.
+    HookStr("WAProfilePictureCacheItem",          "placeholderImage", (IMP)t_ph_cache, (void **)&ph_cache);
+    HookStr("WAProfilePictureOrPlaceholderItem",  "placeholderImage", (IMP)t_ph_orph,  (void **)&ph_orph);
+    HookStr("WAProfilePictureFullSizedCacheItem", "placeholderImage", (IMP)t_ph_full,  (void **)&ph_full);
+    HookStr("WAProfilePictureThumbnailCacheItem", "placeholderImage", (IMP)t_ph_thumb, (void **)&ph_thumb);
     AZALog(@"🎭 contacto falso: listo (%lu alias)", (unsigned long)FMap().count);
 }
 
