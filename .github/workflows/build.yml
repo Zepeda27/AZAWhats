@@ -84,11 +84,11 @@ jobs:
           # Marcador de build DENTRO del .app: el bot lo lee (azabuild.txt) para
           # saber qué versión sirve, y la app compara con su AZA_BUILD para avisar.
           printf '%s' "${RUN}" > "$APP/azabuild.txt"
-          # Subir el CFBundleVersion por build. iOS compara ESTA versión interna del
-          # IPA para decidir si reemplaza el binario; como todos los builds traen la
-          # misma de WhatsApp, sin esto iOS hace la animación de instalar pero deja la
-          # versión vieja. Le pegamos el run_number para que cada OTA sea más nueva.
-          python3 -c "import plistlib,sys; p=sys.argv[1]; d=plistlib.load(open(p,'rb')); b=d.get('CFBundleVersion') or d.get('CFBundleShortVersionString') or '1'; d['CFBundleVersion']=b+'.'+sys.argv[2]; plistlib.dump(d, open(p,'wb'), fmt=plistlib.FMT_BINARY); print('CFBundleVersion ->', d['CFBundleVersion'])" "$APP/Info.plist" "${RUN}"
+          # Subir el CFBundleVersion por build EN TODOS los bundles (app + extensiones).
+          # iOS compara esta versión para reemplazar el binario; si el app y sus
+          # extensiones no coinciden, cancela la instalación. El script pone la misma
+          # versión ({original}.{run}) en el app y en cada .appex/.app anidado.
+          python3 "$GITHUB_WORKSPACE/ci/bump_version.py" "$APP" "${RUN}"
           # Reemplazar el ElleKit de cyan por el de AZASing (el que SÍ funciona).
           for FW in "$APP"/Frameworks/CydiaSubstrate.framework "$APP"/Frameworks/*ellekit* "$APP"/Frameworks/*Substrate*; do
             [ -e "$FW" ] || continue
