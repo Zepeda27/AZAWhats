@@ -310,6 +310,35 @@ static UIImage *t_pl_personalV2(Class s, SEL c, id a, id b) { return AZAMark(pl_
 static UIImage *(*pl_groupV2)(Class, SEL, id, id);
 static UIImage *t_pl_groupV2(Class s, SEL c, id a, id b) { return AZAMark(pl_groupV2(s, c, a, b)); }
 
+// --- EL punto bueno: el propio item dibuja su silueta aquí, y trae el chatJID. ---
+// Enganche de método de instancia con firma a medida (HookStr solo acepta @16@0:8).
+static void HookT(const char *cls, const char *sel, const char *types, IMP to, void **old) {
+    Class c = objc_getClass(cls); if (!c) return;
+    SEL s = sel_registerName(sel);
+    Method m = class_getInstanceMethod(c, s);
+    if (!m || strcmp(method_getTypeEncoding(m) ?: "", types)) return;
+    *old = (void *)method_getImplementation(m);
+    method_setImplementation(m, to);
+}
+// -getPlaceholderImageWithColor: (@20@0:8B16) → devuelve la silueta. La cambiamos por iniciales.
+static UIImage *AZAPlaceholderItem(id self, UIImage *orig) {
+    @try {
+        if (![FD() boolForKey:@"initials_nopic"]) return orig;
+        id jidObj = [self respondsToSelector:@selector(chatJID)] ? [self valueForKey:@"chatJID"] : nil;
+        NSString *name = AZANameForPic(self, JIDStr(jidObj));
+        if (name.length) {
+            CGSize sz = (orig && orig.size.width > 1) ? orig.size : CGSizeMake(100, 100);
+            UIImage *ini = InitialsImage(name, sz);
+            if (ini) return ini;
+        }
+    } @catch (__unused NSException *e) {}
+    return orig;
+}
+static UIImage *(*gph_thumb)(id, SEL, BOOL);
+static UIImage *t_gph_thumb(id s, SEL c, BOOL b) { return AZAPlaceholderItem(s, gph_thumb(s, c, b)); }
+static UIImage *(*gph_full)(id, SEL, BOOL);
+static UIImage *t_gph_full(id s, SEL c, BOOL b) { return AZAPlaceholderItem(s, gph_full(s, c, b)); }
+
 static void (*cell_layout)(id, SEL);
 static void t_cell_layout(id self, SEL _cmd) {
     cell_layout(self, _cmd);
@@ -363,6 +392,9 @@ __attribute__((constructor)) static void AZAFakeLoad(void) {
     HookCls("WAContactPlaceholderImageLoader", "personalPicturePlaceholderThumbnailSizedWithColor:userInterfaceStyle:", "@32@0:8@16q24", (IMP)t_pl_personal,   (void **)&pl_personal);
     HookCls("WAContactPlaceholderImageLoader", "personalPicturePlaceholderV2ThumbnailSizedWithFillColor:backgroundColor:", "@32@0:8@16@24", (IMP)t_pl_personalV2, (void **)&pl_personalV2);
     HookCls("WAContactPlaceholderImageLoader", "groupPicturePlaceholderV2ThumbnailSizedWithFillColor:backgroundColor:",    "@32@0:8@16@24", (IMP)t_pl_groupV2,    (void **)&pl_groupV2);
+    // EL bueno: el item dibuja su silueta en getPlaceholderImageWithColor: (tiene chatJID) → iniciales.
+    HookT("WAProfilePictureThumbnailCacheItem", "getPlaceholderImageWithColor:", "@20@0:8B16", (IMP)t_gph_thumb, (void **)&gph_thumb);
+    HookT("WAProfilePictureFullSizedCacheItem", "getPlaceholderImageWithColor:", "@20@0:8B16", (IMP)t_gph_full,  (void **)&gph_full);
     AZALog(@"🎭 contacto falso: listo (%lu alias)", (unsigned long)FMap().count);
 }
 
