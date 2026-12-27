@@ -323,11 +323,19 @@ static void HookT(const char *cls, const char *sel, const char *types, IMP to, v
 // -getPlaceholderImageWithColor: (@20@0:8B16) → devuelve la silueta. La cambiamos por iniciales.
 static UIImage *AZAPlaceholderItem(id self, UIImage *orig) {
     @try {
-        static int dn = 0;
-        if (dn < 6) { dn++; AZALog(@"🔬 getPlaceholder FIRE clase=%@ orig=%@", NSStringFromClass([self class]), orig ? @"sí" : @"no"); }
         if (![FD() boolForKey:@"initials_nopic"]) return orig;
         id jidObj = [self respondsToSelector:@selector(chatJID)] ? [self valueForKey:@"chatJID"] : nil;
-        NSString *name = AZANameForPic(self, JIDStr(jidObj));
+        NSString *jid = JIDStr(jidObj);
+        id ident = nil;
+        @try { ident = [self respondsToSelector:@selector(identifier)] ? [self valueForKey:@"identifier"] : nil; } @catch (__unused NSException *e) {}
+        NSString *name = AZANameForPic(self, jid);
+        static int dn = 0;
+        if (dn < 10) {
+            dn++;
+            AZALog(@"🔬 ph jid=%@ ident=%@ name=%@ gcn=%lu",
+                   jid ?: @"(nil)", ident ? NSStringFromClass([ident class]) : @"(nil)",
+                   name ?: @"(NIL)", (unsigned long)(gChatName ? gChatName.count : 0));
+        }
         if (name.length) {
             CGSize sz = (orig && orig.size.width > 1) ? orig.size : CGSizeMake(100, 100);
             UIImage *ini = InitialsImage(name, sz);
