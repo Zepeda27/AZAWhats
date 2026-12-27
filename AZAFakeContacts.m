@@ -323,6 +323,8 @@ static void HookT(const char *cls, const char *sel, const char *types, IMP to, v
 // -getPlaceholderImageWithColor: (@20@0:8B16) → devuelve la silueta. La cambiamos por iniciales.
 static UIImage *AZAPlaceholderItem(id self, UIImage *orig) {
     @try {
+        static int dn = 0;
+        if (dn < 6) { dn++; AZALog(@"🔬 getPlaceholder FIRE clase=%@ orig=%@", NSStringFromClass([self class]), orig ? @"sí" : @"no"); }
         if (![FD() boolForKey:@"initials_nopic"]) return orig;
         id jidObj = [self respondsToSelector:@selector(chatJID)] ? [self valueForKey:@"chatJID"] : nil;
         NSString *name = AZANameForPic(self, JIDStr(jidObj));
@@ -359,10 +361,23 @@ static void t_cell_layout(id self, SEL _cmd) {
                 UIImage *ini = InitialsImage(fake, pic.bounds.size);
                 if (pic.image != ini) pic.image = ini;
             }
-        } else if ([FD() boolForKey:@"initials_nopic"] && [pic isKindOfClass:UIImageView.class] && realName.length) {
-            // Contacto real SIN foto: WhatsApp dejó su silueta (marcada) → pintamos iniciales.
+        } else if ([pic isKindOfClass:UIImageView.class]) {
             UIImage *cur = pic.image;
-            if (cur && objc_getAssociatedObject(cur, &kAZAPlaceholderMark)) {
+            static int dn = 0;
+            if (dn < 16) {
+                dn++;
+                AZALog(@"🔬 avatar name=%@ img=%@ tam=%@ modo=%ld marcada=%d tint=%@ renderOrig=%@",
+                       realName.length ? realName : @"(nil)",
+                       cur ? @"sí" : @"NIL",
+                       cur ? NSStringFromCGSize(cur.size) : @"-",
+                       cur ? (long)cur.renderingMode : -1L,
+                       (cur && objc_getAssociatedObject(cur, &kAZAPlaceholderMark)) ? 1 : 0,
+                       pic.tintColor ? @"sí" : @"no",
+                       cur ? (cur.imageAsset ? @"asset" : @"plano") : @"-");
+            }
+            // Intento: si está marcada como silueta, pintar iniciales.
+            if ([FD() boolForKey:@"initials_nopic"] && realName.length && cur &&
+                objc_getAssociatedObject(cur, &kAZAPlaceholderMark)) {
                 UIImage *ini = InitialsImage(realName, pic.bounds.size);
                 if (ini && pic.image != ini) pic.image = ini;
             }
@@ -395,6 +410,8 @@ __attribute__((constructor)) static void AZAFakeLoad(void) {
     // EL bueno: el item dibuja su silueta en getPlaceholderImageWithColor: (tiene chatJID) → iniciales.
     HookT("WAProfilePictureThumbnailCacheItem", "getPlaceholderImageWithColor:", "@20@0:8B16", (IMP)t_gph_thumb, (void **)&gph_thumb);
     HookT("WAProfilePictureFullSizedCacheItem", "getPlaceholderImageWithColor:", "@20@0:8B16", (IMP)t_gph_full,  (void **)&gph_full);
+    AZALog(@"🔬 reg: gph_thumb=%d gph_full=%d ph_cache=%d ph_thumb=%d pl_personal=%d pl_pV2=%d",
+           gph_thumb != NULL, gph_full != NULL, ph_cache != NULL, ph_thumb != NULL, pl_personal != NULL, pl_personalV2 != NULL);
     AZALog(@"🎭 contacto falso: listo (%lu alias)", (unsigned long)FMap().count);
 }
 
