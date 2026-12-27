@@ -81,8 +81,12 @@ static void Swizzle(Class c, SEL s, IMP nIMP, void **old) {
 
 __attribute__((constructor))
 static void AZAWidgetLoad(void) {
+    // SOLO redirigimos el contenedor de ARCHIVOS. NO tocamos NSUserDefaults
+    // (initWithSuiteName:) porque ahí WhatsApp guarda el estado de la sesión del
+    // dispositivo vinculado; moverlo la reseteaba. Si el widget necesita también
+    // los defaults compartidos, se agrega después con cuidado.
     Swizzle(NSFileManager.class, @selector(containerURLForSecurityApplicationGroupIdentifier:), (IMP)nContainer, (void **)&oContainer);
-    Swizzle(NSUserDefaults.class, @selector(initWithSuiteName:), (IMP)nSuite, (void **)&oSuite);
+    (void)nSuite; (void)oSuite;   // definidos pero NO instalados (ver nota arriba)
     NSArray *g = AZAGroups();
-    WLog(@"redirección lista. grupos=%lu  shared->%@", (unsigned long)g.count, AZAMap(@"group.net.whatsapp.WhatsApp.shared"));
+    WLog(@"redirección (solo archivos) lista. grupos=%lu  shared->%@", (unsigned long)g.count, AZAMap(@"group.net.whatsapp.WhatsApp.shared"));
 }
