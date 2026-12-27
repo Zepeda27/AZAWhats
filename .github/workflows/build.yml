@@ -36,9 +36,6 @@ jobs:
           if [ "${{ github.ref_name }}" != "main" ]; then
             make -C notiftone FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless || make -C notiftone FINALPACKAGE=1 || true
             cp "$(find notiftone -name AZANotifTone.dylib | head -1)" dist/ 2>/dev/null || true
-            # Redirección de App Groups para el widget (app + WidgetExtension)
-            make -C widget FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless || make -C widget FINALPACKAGE=1 || true
-            cp "$(find widget -name AZAWidget.dylib | head -1)" dist/ 2>/dev/null || true
           fi
           ls -la dist
 
@@ -111,9 +108,6 @@ jobs:
           if [ "${{ github.ref_name }}" != "main" ]; then
             NT="$(find "$GITHUB_WORKSPACE" -name AZANotifTone.dylib | head -1)"
             [ -n "$NT" ] && python3 "$GITHUB_WORKSPACE/ci/inject_notiftone.py" "$APP" "$NT" || echo "AVISO: no se encontró AZANotifTone.dylib"
-            # Redirección de App Groups: dylib en la app Y en el WidgetExtension
-            WG="$(find "$GITHUB_WORKSPACE" -name AZAWidget.dylib | head -1)"
-            [ -n "$WG" ] && python3 "$GITHUB_WORKSPACE/ci/inject_widget.py" "$APP" "$WG" || echo "AVISO: no se encontró AZAWidget.dylib"
           fi
           (cd rp && zip -qry ../AZAWhats-unsigned.ipa Payload)
 

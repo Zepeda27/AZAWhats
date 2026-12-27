@@ -235,136 +235,9 @@ static void RememberChat(NSString *jid, NSString *name) {
 }
 
 // NOTA: cachedProfilePictureThumbnailForIdentifierProviding: NO devuelve un UIImage, sino un
-// envoltorio (WAProfilePictureCacheItem) que WhatsApp consulta con -isLoaded; devolver un UIImage
-// ahi cierra la app. La via SEGURA es enganchar -placeholderImage de ese envoltorio (y sus
-// hermanos): ese metodo SI devuelve un UIImage. Ahi ponemos las iniciales de color cuando el
-// contacto no tiene foto (WhatsApp muestra el placeholder justo cuando no hay foto que cargar).
-
-// Nombre para las iniciales: falso si lo hay; si no, el del cache de chats; si no, del identificador.
-// Instancia de WANameDirectory, capturada la primera vez que WhatsApp la usa (hook abajo).
-static id gNameDir = nil;
-
-// El JID del item: identifier ES el JID (WAUserOrGroupOrNewsletterJID); chatJID a veces viene nil.
-static id AZAItemJID(id item) {
-    @try { if ([item respondsToSelector:@selector(identifier)]) { id v = [item valueForKey:@"identifier"]; if (v) return v; } } @catch (__unused NSException *e) {}
-    @try { if ([item respondsToSelector:@selector(chatJID)]) return [item valueForKey:@"chatJID"]; } @catch (__unused NSException *e) {}
-    return nil;
-}
-
-// Resuelve JID -> nombre con WANameDirectory (puede devolver NSString o un WAName).
-static NSString *AZANameFromDir(id jidObj) {
-    if (!gNameDir || !jidObj) return nil;
-    @try {
-        id (*msg)(id, SEL, id) = (id (*)(id, SEL, id))objc_msgSend;
-        id nm = msg(gNameDir, sel_registerName("nameForJID:"), jidObj);
-        if ([nm isKindOfClass:NSString.class]) return [(NSString *)nm length] ? nm : nil;
-        for (NSString *s in @[@"fullName", @"compositeName", @"displayName", @"name"]) {
-            if ([nm respondsToSelector:NSSelectorFromString(s)]) {
-                id v = [nm valueForKey:s];
-                if ([v isKindOfClass:NSString.class] && [(NSString *)v length]) return v;
-            }
-        }
-    } @catch (__unused NSException *e) {}
-    return nil;
-}
-
-static NSString *AZANameForPic(id item, NSString *jid) {
-    id jidObj = AZAItemJID(item);
-    NSString *j = jid.length ? jid : JIDStr(jidObj);
-    NSString *f = j.length ? FakeFor(j) : nil; if (f.length) return f;
-    NSString *dir = AZANameFromDir(jidObj); if (dir.length) return dir;   // lo más confiable
-    if (j.length && gChatName) { NSString *n = gChatName[j]; if (n.length) return n; }
-    return nil;
-}
-
-// Captura la instancia de WANameDirectory al vuelo (WhatsApp la usa para los nombres de la lista).
-static id (*namedir_orig)(id, SEL, id);
-static id t_namedir(id self, SEL c, id jid) {
-    if (!gNameDir) gNameDir = self;
-    return namedir_orig(self, c, jid);
-}
-
-// Cuerpo comun: si el toggle esta activo y hay nombre, devuelve las iniciales de color del tamano
-// que tendria el placeholder original; si no, deja el placeholder tal cual.
-static UIImage *AZAPlaceholder(id self, UIImage *orig) {
-    @try {
-        if (![FD() boolForKey:@"initials_nopic"]) return orig;
-        id jidObj = [self respondsToSelector:@selector(chatJID)] ? [self valueForKey:@"chatJID"] : nil;
-        NSString *jid = JIDStr(jidObj);
-        NSString *name = AZANameForPic(self, jid);
-        if (name.length) {
-            CGSize sz = (orig && orig.size.width > 1) ? orig.size : CGSizeMake(100, 100);
-            UIImage *ini = InitialsImage(name, sz);
-            if (ini) return ini;
-        }
-    } @catch (__unused NSException *e) {}
-    return orig;
-}
-static UIImage *(*ph_cache)(id, SEL);
-static UIImage *t_ph_cache(id s, SEL c) { return AZAPlaceholder(s, ph_cache(s, c)); }
-static UIImage *(*ph_orph)(id, SEL);
-static UIImage *t_ph_orph(id s, SEL c) { return AZAPlaceholder(s, ph_orph(s, c)); }
-static UIImage *(*ph_full)(id, SEL);
-static UIImage *t_ph_full(id s, SEL c) { return AZAPlaceholder(s, ph_full(s, c)); }
-static UIImage *(*ph_thumb)(id, SEL);
-static UIImage *t_ph_thumb(id s, SEL c) { return AZAPlaceholder(s, ph_thumb(s, c)); }
-
-// --- Marcar la silueta de WhatsApp cuando se genera ---
-// La lista de chats NO lee -placeholderImage; muestra la imagen que produce
-// WAContactPlaceholderImageLoader (la silueta tintada). No trae el nombre, así que
-// solo la MARCAMOS; en la celda (que sí tiene el chat) detectamos la marca y pintamos iniciales.
-static char kAZAPlaceholderMark;
-static UIImage *AZAMark(UIImage *img) {
-    if ([img isKindOfClass:UIImage.class])
-        objc_setAssociatedObject(img, &kAZAPlaceholderMark, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    return img;
-}
-// Enganche de método de CLASE (+): el método vive en la metaclase.
-static void HookCls(const char *cls, const char *sel, const char *types, IMP to, void **old) {
-    Class c = objc_getClass(cls); if (!c) return;
-    Class meta = object_getClass(c);
-    SEL s = sel_registerName(sel);
-    Method m = class_getInstanceMethod(meta, s);
-    if (!m || strcmp(method_getTypeEncoding(m) ?: "", types)) return;
-    *old = (void *)method_getImplementation(m);
-    method_setImplementation(m, to);
-}
-static UIImage *(*pl_personal)(Class, SEL, id, long);       // ...WithColor:userInterfaceStyle:
-static UIImage *t_pl_personal(Class s, SEL c, id col, long st) { return AZAMark(pl_personal(s, c, col, st)); }
-static UIImage *(*pl_personalV2)(Class, SEL, id, id);       // V2...WithFillColor:backgroundColor:
-static UIImage *t_pl_personalV2(Class s, SEL c, id a, id b) { return AZAMark(pl_personalV2(s, c, a, b)); }
-static UIImage *(*pl_groupV2)(Class, SEL, id, id);
-static UIImage *t_pl_groupV2(Class s, SEL c, id a, id b) { return AZAMark(pl_groupV2(s, c, a, b)); }
-
-// --- EL punto bueno: el propio item dibuja su silueta aquí, y trae el chatJID. ---
-// Enganche de método de instancia con firma a medida (HookStr solo acepta @16@0:8).
-static void HookT(const char *cls, const char *sel, const char *types, IMP to, void **old) {
-    Class c = objc_getClass(cls); if (!c) return;
-    SEL s = sel_registerName(sel);
-    Method m = class_getInstanceMethod(c, s);
-    if (!m || strcmp(method_getTypeEncoding(m) ?: "", types)) return;
-    *old = (void *)method_getImplementation(m);
-    method_setImplementation(m, to);
-}
-// -getPlaceholderImageWithColor: (@20@0:8B16) → devuelve la silueta. La cambiamos por iniciales.
-static UIImage *AZAPlaceholderItem(id self, UIImage *orig) {
-    @try {
-        if (![FD() boolForKey:@"initials_nopic"]) return orig;
-        NSString *name = AZANameForPic(self, nil);   // saca el JID del identifier y resuelve el nombre
-        static int dn = 0;
-        if (dn < 8) { dn++; AZALog(@"🔬 ph dir=%d name=%@", gNameDir != nil, name ?: @"(NIL)"); }
-        if (name.length) {
-            CGSize sz = (orig && orig.size.width > 1) ? orig.size : CGSizeMake(100, 100);
-            UIImage *ini = InitialsImage(name, sz);
-            if (ini) return ini;
-        }
-    } @catch (__unused NSException *e) {}
-    return orig;
-}
-static UIImage *(*gph_thumb)(id, SEL, BOOL);
-static UIImage *t_gph_thumb(id s, SEL c, BOOL b) { return AZAPlaceholderItem(s, gph_thumb(s, c, b)); }
-static UIImage *(*gph_full)(id, SEL, BOOL);
-static UIImage *t_gph_full(id s, SEL c, BOOL b) { return AZAPlaceholderItem(s, gph_full(s, c, b)); }
+// objeto envoltorio que WhatsApp consulta con -isLoaded. Devolver un UIImage ahi cierra la app
+// (-[UIImage isLoaded]). Por eso NO enganchamos ahi. La foto de iniciales del contacto falso /
+// sin-foto quedara para una via segura; el NOMBRE falso se aplica por los ganchos de texto.
 
 static void (*cell_layout)(id, SEL);
 static void t_cell_layout(id self, SEL _cmd) {
@@ -386,49 +259,12 @@ static void t_cell_layout(id self, SEL _cmd) {
                 UIImage *ini = InitialsImage(fake, pic.bounds.size);
                 if (pic.image != ini) pic.image = ini;
             }
-        } else if ([pic isKindOfClass:UIImageView.class]) {
-            UIImage *cur = pic.image;
-            static int dn = 0;
-            if (dn < 16) {
-                dn++;
-                AZALog(@"🔬 avatar name=%@ img=%@ tam=%@ modo=%ld marcada=%d tint=%@ renderOrig=%@",
-                       realName.length ? realName : @"(nil)",
-                       cur ? @"sí" : @"NIL",
-                       cur ? NSStringFromCGSize(cur.size) : @"-",
-                       cur ? (long)cur.renderingMode : -1L,
-                       (cur && objc_getAssociatedObject(cur, &kAZAPlaceholderMark)) ? 1 : 0,
-                       pic.tintColor ? @"sí" : @"no",
-                       cur ? (cur.imageAsset ? @"asset" : @"plano") : @"-");
-            }
-            // Intento: si está marcada como silueta, pintar iniciales.
-            if ([FD() boolForKey:@"initials_nopic"] && realName.length && cur &&
-                objc_getAssociatedObject(cur, &kAZAPlaceholderMark)) {
-                UIImage *ini = InitialsImage(realName, pic.bounds.size);
-                if (ini && pic.image != ini) pic.image = ini;
-            }
         }
-    } @catch (__unused NSException *e) {}
-}
-
-// --- Diagnóstico del WIDGET: app group propio vs el de WhatsApp, y si el appex está ---
-extern NSString *AZANotifGroupId(void);  // definido en AZANotifSound.m (lee el entitlement)
-static void AZAWidgetDiag(void) {
-    @try {
-        NSFileManager *fm = NSFileManager.defaultManager;
-        NSString *mine = AZANotifGroupId();
-        NSURL *mineC = mine ? [fm containerURLForSecurityApplicationGroupIdentifier:mine] : nil;
-        NSURL *waC = [fm containerURLForSecurityApplicationGroupIdentifier:@"group.net.whatsapp.WhatsApp.shared"];
-        NSString *plug = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"PlugIns/WidgetExtension.appex"];
-        BOOL hasWidget = [fm fileExistsAtPath:plug];
-        AZALog(@"🧩WIDGET grupo_mio=%@ contenedor_mio=%@ grupo_wa=%@ appex=%d",
-               mine ?: @"(nil)", mineC ? @"sí" : @"NO",
-               waC ? @"accesible" : @"no(esperado)", hasWidget);
     } @catch (__unused NSException *e) {}
 }
 
 __attribute__((constructor)) static void AZAFakeLoad(void) {
     if ([NSBundle.mainBundle.bundlePath hasSuffix:@".appex"]) return;
-    AZAWidgetDiag();
     [FD() registerDefaults:@{ @"initials_nopic": @YES }];
     HookStr("WAMutableChatSession", "displayName",          (IMP)t_cs_display,     (void **)&cs_display);
     HookStr("WAMutableChatSession", "displayNameOrDefault", (IMP)t_cs_displayDef,  (void **)&cs_displayDef);
@@ -439,23 +275,7 @@ __attribute__((constructor)) static void AZAFakeLoad(void) {
     Class cell = objc_getClass("WAChatSessionCell");
     Method m = cell ? class_getInstanceMethod(cell, @selector(layoutSubviews)) : NULL;
     if (m) { cell_layout = (void (*)(id, SEL))method_getImplementation(m); method_setImplementation(m, (IMP)t_cell_layout); }
-    // Iniciales de color para contactos sin foto: enganchamos -placeholderImage (devuelve UIImage,
-    // via segura). Cubrimos las 4 clases de la familia para que salga en lista, chat y perfil.
-    HookStr("WAProfilePictureCacheItem",          "placeholderImage", (IMP)t_ph_cache, (void **)&ph_cache);
-    HookStr("WAProfilePictureOrPlaceholderItem",  "placeholderImage", (IMP)t_ph_orph,  (void **)&ph_orph);
-    HookStr("WAProfilePictureFullSizedCacheItem", "placeholderImage", (IMP)t_ph_full,  (void **)&ph_full);
-    HookStr("WAProfilePictureThumbnailCacheItem", "placeholderImage", (IMP)t_ph_thumb, (void **)&ph_thumb);
-    // Marcar la silueta tintada que genera WhatsApp (la lista la usa en vez de -placeholderImage).
-    HookCls("WAContactPlaceholderImageLoader", "personalPicturePlaceholderThumbnailSizedWithColor:userInterfaceStyle:", "@32@0:8@16q24", (IMP)t_pl_personal,   (void **)&pl_personal);
-    HookCls("WAContactPlaceholderImageLoader", "personalPicturePlaceholderV2ThumbnailSizedWithFillColor:backgroundColor:", "@32@0:8@16@24", (IMP)t_pl_personalV2, (void **)&pl_personalV2);
-    HookCls("WAContactPlaceholderImageLoader", "groupPicturePlaceholderV2ThumbnailSizedWithFillColor:backgroundColor:",    "@32@0:8@16@24", (IMP)t_pl_groupV2,    (void **)&pl_groupV2);
-    // EL bueno: el item dibuja su silueta en getPlaceholderImageWithColor: (tiene chatJID) → iniciales.
-    HookT("WAProfilePictureThumbnailCacheItem", "getPlaceholderImageWithColor:", "@20@0:8B16", (IMP)t_gph_thumb, (void **)&gph_thumb);
-    HookT("WAProfilePictureFullSizedCacheItem", "getPlaceholderImageWithColor:", "@20@0:8B16", (IMP)t_gph_full,  (void **)&gph_full);
-    // Capturar WANameDirectory para resolver JID -> nombre dentro del hook de arriba.
-    HookT("WANameDirectory", "nameForJID:", "@24@0:8@16", (IMP)t_namedir, (void **)&namedir_orig);
-    AZALog(@"🔬 reg: gph_thumb=%d gph_full=%d ph_cache=%d ph_thumb=%d pl_personal=%d pl_pV2=%d",
-           gph_thumb != NULL, gph_full != NULL, ph_cache != NULL, ph_thumb != NULL, pl_personal != NULL, pl_personalV2 != NULL);
+    // (Sin gancho de miniaturas: devolver UIImage ahi cerraba la app. Ver nota arriba.)
     AZALog(@"🎭 contacto falso: listo (%lu alias)", (unsigned long)FMap().count);
 }
 
