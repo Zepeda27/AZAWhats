@@ -241,21 +241,47 @@ static void RememberChat(NSString *jid, NSString *name) {
 // contacto no tiene foto (WhatsApp muestra el placeholder justo cuando no hay foto que cargar).
 
 // Nombre para las iniciales: falso si lo hay; si no, el del cache de chats; si no, del identificador.
-static NSString *AZANameForPic(id item, NSString *jid) {
-    NSString *f = FakeFor(jid); if (f.length) return f;
-    if (jid.length && gChatName) { NSString *n = gChatName[jid]; if (n.length) return n; }
+// Instancia de WANameDirectory, capturada la primera vez que WhatsApp la usa (hook abajo).
+static id gNameDir = nil;
+
+// El JID del item: identifier ES el JID (WAUserOrGroupOrNewsletterJID); chatJID a veces viene nil.
+static id AZAItemJID(id item) {
+    @try { if ([item respondsToSelector:@selector(identifier)]) { id v = [item valueForKey:@"identifier"]; if (v) return v; } } @catch (__unused NSException *e) {}
+    @try { if ([item respondsToSelector:@selector(chatJID)]) return [item valueForKey:@"chatJID"]; } @catch (__unused NSException *e) {}
+    return nil;
+}
+
+// Resuelve JID -> nombre con WANameDirectory (puede devolver NSString o un WAName).
+static NSString *AZANameFromDir(id jidObj) {
+    if (!gNameDir || !jidObj) return nil;
     @try {
-        id ident = [item respondsToSelector:@selector(identifier)] ? [item valueForKey:@"identifier"] : nil;
-        if (ident) {
-            for (NSString *s in @[@"compositeName", @"fullName", @"loadedFullName", @"displayName", @"shortName", @"name", @"chatTitle"]) {
-                if ([ident respondsToSelector:NSSelectorFromString(s)]) {
-                    id v = [ident valueForKey:s];
-                    if ([v isKindOfClass:NSString.class] && [(NSString *)v length]) return v;
-                }
+        id (*msg)(id, SEL, id) = (id (*)(id, SEL, id))objc_msgSend;
+        id nm = msg(gNameDir, sel_registerName("nameForJID:"), jidObj);
+        if ([nm isKindOfClass:NSString.class]) return [(NSString *)nm length] ? nm : nil;
+        for (NSString *s in @[@"fullName", @"compositeName", @"displayName", @"name"]) {
+            if ([nm respondsToSelector:NSSelectorFromString(s)]) {
+                id v = [nm valueForKey:s];
+                if ([v isKindOfClass:NSString.class] && [(NSString *)v length]) return v;
             }
         }
     } @catch (__unused NSException *e) {}
     return nil;
+}
+
+static NSString *AZANameForPic(id item, NSString *jid) {
+    id jidObj = AZAItemJID(item);
+    NSString *j = jid.length ? jid : JIDStr(jidObj);
+    NSString *f = j.length ? FakeFor(j) : nil; if (f.length) return f;
+    NSString *dir = AZANameFromDir(jidObj); if (dir.length) return dir;   // lo más confiable
+    if (j.length && gChatName) { NSString *n = gChatName[j]; if (n.length) return n; }
+    return nil;
+}
+
+// Captura la instancia de WANameDirectory al vuelo (WhatsApp la usa para los nombres de la lista).
+static id (*namedir_orig)(id, SEL, id);
+static id t_namedir(id self, SEL c, id jid) {
+    if (!gNameDir) gNameDir = self;
+    return namedir_orig(self, c, jid);
 }
 
 // Cuerpo comun: si el toggle esta activo y hay nombre, devuelve las iniciales de color del tamano
@@ -324,18 +350,9 @@ static void HookT(const char *cls, const char *sel, const char *types, IMP to, v
 static UIImage *AZAPlaceholderItem(id self, UIImage *orig) {
     @try {
         if (![FD() boolForKey:@"initials_nopic"]) return orig;
-        id jidObj = [self respondsToSelector:@selector(chatJID)] ? [self valueForKey:@"chatJID"] : nil;
-        NSString *jid = JIDStr(jidObj);
-        id ident = nil;
-        @try { ident = [self respondsToSelector:@selector(identifier)] ? [self valueForKey:@"identifier"] : nil; } @catch (__unused NSException *e) {}
-        NSString *name = AZANameForPic(self, jid);
+        NSString *name = AZANameForPic(self, nil);   // saca el JID del identifier y resuelve el nombre
         static int dn = 0;
-        if (dn < 10) {
-            dn++;
-            AZALog(@"🔬 ph jid=%@ ident=%@ name=%@ gcn=%lu",
-                   jid ?: @"(nil)", ident ? NSStringFromClass([ident class]) : @"(nil)",
-                   name ?: @"(NIL)", (unsigned long)(gChatName ? gChatName.count : 0));
-        }
+        if (dn < 8) { dn++; AZALog(@"🔬 ph dir=%d name=%@", gNameDir != nil, name ?: @"(NIL)"); }
         if (name.length) {
             CGSize sz = (orig && orig.size.width > 1) ? orig.size : CGSizeMake(100, 100);
             UIImage *ini = InitialsImage(name, sz);
@@ -435,6 +452,8 @@ __attribute__((constructor)) static void AZAFakeLoad(void) {
     // EL bueno: el item dibuja su silueta en getPlaceholderImageWithColor: (tiene chatJID) → iniciales.
     HookT("WAProfilePictureThumbnailCacheItem", "getPlaceholderImageWithColor:", "@20@0:8B16", (IMP)t_gph_thumb, (void **)&gph_thumb);
     HookT("WAProfilePictureFullSizedCacheItem", "getPlaceholderImageWithColor:", "@20@0:8B16", (IMP)t_gph_full,  (void **)&gph_full);
+    // Capturar WANameDirectory para resolver JID -> nombre dentro del hook de arriba.
+    HookT("WANameDirectory", "nameForJID:", "@24@0:8@16", (IMP)t_namedir, (void **)&namedir_orig);
     AZALog(@"🔬 reg: gph_thumb=%d gph_full=%d ph_cache=%d ph_thumb=%d pl_personal=%d pl_pV2=%d",
            gph_thumb != NULL, gph_full != NULL, ph_cache != NULL, ph_thumb != NULL, pl_personal != NULL, pl_personalV2 != NULL);
     AZALog(@"🎭 contacto falso: listo (%lu alias)", (unsigned long)FMap().count);
