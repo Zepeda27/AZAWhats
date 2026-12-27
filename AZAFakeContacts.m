@@ -385,8 +385,25 @@ static void t_cell_layout(id self, SEL _cmd) {
     } @catch (__unused NSException *e) {}
 }
 
+// --- Diagnóstico del WIDGET: app group propio vs el de WhatsApp, y si el appex está ---
+extern NSString *AZANotifGroupId(void);  // definido en AZANotifSound.m (lee el entitlement)
+static void AZAWidgetDiag(void) {
+    @try {
+        NSFileManager *fm = NSFileManager.defaultManager;
+        NSString *mine = AZANotifGroupId();
+        NSURL *mineC = mine ? [fm containerURLForSecurityApplicationGroupIdentifier:mine] : nil;
+        NSURL *waC = [fm containerURLForSecurityApplicationGroupIdentifier:@"group.net.whatsapp.WhatsApp.shared"];
+        NSString *plug = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"PlugIns/WidgetExtension.appex"];
+        BOOL hasWidget = [fm fileExistsAtPath:plug];
+        AZALog(@"🧩WIDGET grupo_mio=%@ contenedor_mio=%@ grupo_wa=%@ appex=%d",
+               mine ?: @"(nil)", mineC ? @"sí" : @"NO",
+               waC ? @"accesible" : @"no(esperado)", hasWidget);
+    } @catch (__unused NSException *e) {}
+}
+
 __attribute__((constructor)) static void AZAFakeLoad(void) {
     if ([NSBundle.mainBundle.bundlePath hasSuffix:@".appex"]) return;
+    AZAWidgetDiag();
     [FD() registerDefaults:@{ @"initials_nopic": @YES }];
     HookStr("WAMutableChatSession", "displayName",          (IMP)t_cs_display,     (void **)&cs_display);
     HookStr("WAMutableChatSession", "displayNameOrDefault", (IMP)t_cs_displayDef,  (void **)&cs_displayDef);
